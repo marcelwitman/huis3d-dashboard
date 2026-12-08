@@ -87,11 +87,11 @@ export class HouseScene {
   }
   _buildSky() {
     const mk = (tex, size) => { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false, fog: false })); m.scale.setScalar(size); m.visible = false; m.renderOrder = -1; this.scene.add(m); return m; };
-    this.sunSprite = mk(this._glowTex('rgba(255,236,170,1)', 'rgba(255,200,87,.28)'), 9);
+    this.sunSprite = mk(this._glowTex('rgba(255,236,170,1)', 'rgba(255,200,87,.28)'), 7);
     this._moonCanvas = document.createElement('canvas'); this._moonCanvas.width = this._moonCanvas.height = 128;
     this._moonTex = new THREE.CanvasTexture(this._moonCanvas); this._moonTex.colorSpace = THREE.SRGBColorSpace;
-    this.moonSprite = mk(this._moonTex, 4.2);
-    this.moonGlow = mk(this._glowTex('rgba(220,230,255,.0)', 'rgba(190,210,255,.16)'), 11);
+    this.moonSprite = mk(this._moonTex, 3.4);
+    this.moonGlow = mk(this._glowTex("rgba(220,230,255,.0)", "rgba(190,210,255,.16)"), 9);
     this._moonPhase = -1;
   }
   _drawMoon(p) {
@@ -104,8 +104,8 @@ export class HouseScene {
     this._moonTex.needsUpdate = true;
   }
   _skyPos(az, alt) {
-    const a = (az * Math.PI) / 180, e = (Math.max(alt, 4) * Math.PI) / 180, R = 34;
-    return new THREE.Vector3(Math.sin(a) * Math.cos(e) * R, 4 + Math.sin(e) * 26, -Math.cos(a) * Math.cos(e) * R);
+    const a = (az * Math.PI) / 180, e = (Math.max(alt, 4) * Math.PI) / 180, R = 23;
+    return new THREE.Vector3(Math.sin(a) * Math.cos(e) * R, 7 + Math.sin(e) * 16, -Math.cos(a) * Math.cos(e) * R);
   }
   // sun/moon: { az, alt } (graden), moon.phase 0..1
   setSky(sun, moon) {

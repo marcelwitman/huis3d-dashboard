@@ -669,7 +669,8 @@ class Huis3dCard extends HTMLElement {
     // nacht/dag
     const sun = this._st(c.sun_entity || 'sun.sun');
     const night = c.night === true || (c.night !== false && sun?.state === 'below_horizon');
-    if (night !== this._night) { this._night = night; this._scene?.setNight(night); root.querySelector('.root').classList.toggle('night', night); }
+    if (night !== this._night) { this._night = night; root.querySelector('.root').classList.toggle('night', night); }
+    if (this._scene && this._scene.night !== night) this._scene.setNight(night);
     const so = this._solarCfg() || { lat: this._hass.config?.latitude ?? 52.62, lon: this._hass.config?.longitude ?? 4.63 };
     const sp = sun?.attributes.elevation != null ? { alt: sun.attributes.elevation, az: sun.attributes.azimuth } : sunPos(this._now(), so.lat, so.lon);
     this._scene?.setSunPosition(sp.az, sp.alt);
