@@ -618,7 +618,7 @@ class Huis3dCard extends HTMLElement {
       const key = `d|${over.length}|${log.length}|${all.length}|${last?.t}`;
       if (el.dataset.k === key) return; el.dataset.k = key;
       el.innerHTML = `<div class="fo-h"><span>${svg('plane')} Vliegen vandaag</span><small>${all.filter((x) => !x.on_ground).length} in de buurt</small></div>
-        <div class="fo-d"><div><b>${over.length}</b><small>over het huis</small></div><div><b>${low ? low.h.toLocaleString('nl-NL') + ' m' : '—'}</b><small>laagste</small></div><div><b>${last ? hm(last.t) : '—'}</b><small>${last ? esc(last.n) : 'laatste'}</small></div></div>`;
+        <div class="fo-d"><div><b>${over.length}</b><small>boven huis</small></div><div><b>${low ? low.h.toLocaleString('nl-NL') + '<small style="display:inline;opacity:.7"> m</small>' : '—'}</b><small>laagste</small></div><div><b>${last ? hm(last.t) : '—'}</b><small>${last ? esc(last.n) : 'laatste'}</small></div></div>`;
       return;
     }
     el.dataset.k = '';
@@ -898,7 +898,7 @@ nav button.active { color:#fff; background: rgba(255,255,255,.12); box-shadow: 0
 .wsf { display:flex; flex-direction:column; gap:3px; font-size:11.5px; opacity:.85; flex-wrap:wrap; } .wsf span { display:flex; align-items:center; gap:5px; } .wsf svg { width:14px; height:14px; } .wsf .rain { color:#8cc4ff; } .wsf .dry { color:#ffd27a; }
 .card.people { flex-direction:column; align-items:stretch; gap:8px; cursor:default; }
 .card.people:hover { transform:none; }
-.fo-d { display:grid; grid-template-columns: repeat(3, 1fr); gap:6px; } .fo-d div { display:flex; flex-direction:column; padding:7px 9px; border-radius:11px; background: rgba(255,255,255,.05); min-width:0; } .fo-d b { font-size:16px; font-weight:600; color:#ffd88a; font-variant-numeric: tabular-nums; } .fo-d small { font-size:11px; opacity:.6; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.fo-d { display:grid; grid-template-columns: repeat(3, 1fr); gap:6px; } .fo-d div { display:flex; flex-direction:column; padding:7px 9px; border-radius:11px; background: rgba(255,255,255,.05); min-width:0; } .fo-d b { font-size:15px; font-weight:600; white-space:nowrap; color:#ffd88a; font-variant-numeric: tabular-nums; } .fo-d small { font-size:11px; opacity:.6; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .card.fover { flex-direction:column; align-items:stretch; gap:8px; cursor:pointer; animation: foin .5s ease; } .card.fover[hidden] { display:none; }
 @keyframes foin { from { opacity:0; transform: translateY(8px); } to { opacity:1; transform:none; } }
 .fo-h { display:flex; justify-content:space-between; align-items:center; font-size:12.5px; opacity:.75; } .fo-h span { display:flex; align-items:center; gap:6px; } .fo-h svg { width:15px; height:15px; color:#ffc857; } .fo-h small { opacity:.7; }
