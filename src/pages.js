@@ -1,5 +1,6 @@
 // Extra dashboards naast het 3D-huis: Energie, Weer en Zee, in dezelfde glazen stijl.
 import { sunPos, daySeries, energy } from './solar.js';
+import { PlaneView, airlineColor } from './plane.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const nf = (v, d) => Number(v).toLocaleString('nl-NL', { maximumFractionDigits: d, minimumFractionDigits: d });
@@ -37,6 +38,7 @@ const P = {
   door: 'M6 21V3h12v18 M3 21h18 M14 12h.01', home: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
   tree: 'M12 3l6 8h-3l4 6H5l4-6H6z M12 17v4', power: 'M12 3v9 M6.3 7a8 8 0 1 0 11.4 0',
   string: 'M2 6c5 5 15 5 20 0 M6 9v2 M12 10.5v2 M18 9v2 M5.2 11h1.6v3H5.2z M11.2 12.5h1.6v3h-1.6z M17.2 11h1.6v3h-1.6z',
+  plane: 'M21 15.5l-8-5V4.5a1.5 1.5 0 0 0-3 0v6l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-4.5l8 2.5z',
   moon: 'M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z', water: 'M7 14a5 5 0 0 0 10 0c0-3-5-9-5-9s-5 6-5 9z',
 };
 export function ico(name) {
@@ -757,7 +759,160 @@ class LightsPage extends Page {
   }
 }
 
-const TYPES = { lights: LightsPage, energy: EnergyPage, weather: WeatherPage, sea: SeaPage };
+// ---------- Vliegtuigen (Flightradar24-integratie) ----------
+const FT = 0.3048, KT = 1.852;
+export function flightLog() { try { return JSON.parse(localStorage.getItem('huis3d-flights') || '{}'); } catch (e) { return {}; } }
+// Elke vlucht één keer per dag vastleggen (draait mee op de achtergrond, ook als de tab dicht is)
+export function logFlights(list) {
+  if (!Array.isArray(list) || !list.length) return;
+  const log = flightLog(), now = Date.now();
+  let ch = false;
+  for (const f of list) {
+    if (!f?.id || f.on_ground) continue;
+    const e = log[f.id];
+    if (e) { if (f.distance != null && f.distance < e.d) { e.d = Math.round(f.distance * 10) / 10; ch = true; } continue; }
+    log[f.id] = { t: now, n: f.flight_number || f.callsign || '?', c: f.callsign || '', a: f.airline_short || f.airline || '', i: f.airline_icao || '', m: f.aircraft_model || f.aircraft_code || '',
+      o: f.airport_origin_city || f.airport_origin_code_iata || '', oc: f.airport_origin_code_iata || '', ds: f.airport_destination_city || f.airport_destination_code_iata || '', dc: f.airport_destination_code_iata || '',
+      d: f.distance != null ? Math.round(f.distance * 10) / 10 : 99, h: f.altitude != null ? Math.round(f.altitude * FT) : null };
+    ch = true;
+  }
+  if (!ch) return;
+  const cut = now - 60 * 864e5; for (const [k, v] of Object.entries(log)) if (v.t < cut) delete log[k];
+  try { localStorage.setItem('huis3d-flights', JSON.stringify(log)); } catch (e) { /* vol */ }
+}
+
+class FlightsPage extends Page {
+  constructor(...a) { super(...a); this.range = 7; this.sel = null; }
+  ent() { return this.cfg.entity || 'sensor.flightradar24_current_in_area'; }
+  flights() { return (this.st(this.ent())?.attributes.flights || []).filter((f) => f && f.latitude != null); }
+  render() {
+    const c = this.cfg;
+    this.el.innerHTML = this.head(c.name || 'Vliegtuigen', '') + `
+      <div class="grid g4">
+        ${this.panel('s2 fnow', `${ico('plane')} Nu boven ons`, `<div class="fnw"><div class="fstage"></div><div class="finfo"></div></div>`, '<span class="fsrc"></span>')}
+        ${this.panel('s2 fradar', `${ico('gauge')} Radar · ${nf((c.radius_km || 25), 0)} km`, `<div class="frw"><svg class="frs" viewBox="-110 -110 220 220"></svg><div class="flist"></div></div>`)}
+        ${this.tile('cnt', 'plane', 'In de buurt nu', '#7fc0ff')}
+        ${this.tile('today', 'chart', 'Vandaag overgekomen', '#ffc857')}
+        ${this.tile('low', 'down', 'Laagste vandaag', '#6fdc9a')}
+        ${this.tile('busy', 'sun', 'Drukste uur vandaag', '#ff9f5a')}
+        ${this.panel('s2 ftop', `${ico('chart')} Vaakst overgekomen`, '<div class="ftl"></div>', '<div class="seg frng"><button data-r="1">24 u</button><button data-r="7" class="on">7 d</button><button data-r="30">30 d</button></div>')}
+        ${this.panel('s1 fair', `${ico('plane')} Maatschappijen`, '<div class="fal"></div>')}
+        ${this.panel('s1 fams', `${ico('wind')} Schiphol`, '<div class="fap"></div>')}
+      </div>
+      <div class="lhint">Data: Flightradar24 · ${nf(c.radius_km || 25, 0)} km rond het huis · de lijst groeit vanzelf zolang het dashboard aanstaat</div>`;
+    this.pv = null;
+    try { this.pv = new PlaneView(this.el.querySelector('.fstage')); } catch (e) { this.el.querySelector('.fstage').innerHTML = '<div class="empty">3D niet beschikbaar</div>'; }
+    this.el.querySelectorAll('.frng button').forEach((b) => b.addEventListener('click', () => { this.range = +b.dataset.r; this.el.querySelectorAll('.frng button').forEach((x) => x.classList.toggle('on', x === b)); this.updTop(); }));
+    this.el.querySelector('.flist').addEventListener('click', (e) => { const r = e.target.closest('[data-id]'); if (r) { this.sel = r.dataset.id === this.sel ? null : r.dataset.id; this.update(); } });
+    this.el.querySelector('.frs').addEventListener('click', (e) => { const r = e.target.closest('[data-id]'); if (r) { this.sel = r.dataset.id; this.update(); } });
+    this.el.querySelector('.fstage').addEventListener('click', () => this.card._moreInfo(this.ent()));
+    this.updTop();
+  }
+  destroy() { super.destroy(); this.pv?.dispose(); }
+  cur(fl) {
+    if (this.sel) { const s = fl.find((f) => f.id === this.sel); if (s) return s; this.sel = null; }
+    return fl.filter((f) => !f.on_ground).sort((a, b) => a.distance - b.distance)[0] || null;
+  }
+  update() {
+    if (!this.hass) return;
+    const st = this.st(this.ent());
+    if (!st) { this.el.querySelector('.finfo').innerHTML = `<div class="empty">Sensor <code>${esc(this.ent())}</code> niet gevonden. Installeer de Flightradar24-integratie.</div>`; return; }
+    const fl = this.flights(), air = fl.filter((f) => !f.on_ground), f = this.cur(fl);
+    this.el.querySelector('.ph .sub').textContent = air.length ? `${air.length} ${air.length === 1 ? 'vliegtuig' : 'vliegtuigen'} binnen ${nf(this.cfg.radius_km || 25, 0)} km` : 'Even geen vliegtuigen in de buurt';
+    this.pv?.setFlight(f);
+    this.el.querySelector('.fsrc').textContent = f ? (this.sel ? 'gekozen' : 'dichtstbij') : '';
+    const box = this.el.querySelector('.finfo');
+    if (!f) box.innerHTML = '<div class="empty">Er vliegt nu niets binnen de straal. Zodra er een vliegtuig in de buurt is, verschijnt het hier.</div>';
+    else {
+      const col = airlineColor(f), alt = f.altitude != null ? Math.round(f.altitude * FT) : null, vs = f.vertical_speed || 0;
+      const sp = f.ground_speed != null ? Math.round(f.ground_speed * KT) : null;
+      const photo = f.aircraft_photo_medium || f.aircraft_photo_small;
+      box.innerHTML = `
+        <div class="fhd"><span class="fal1" style="background:${col}"></span><div><div class="fcs">${esc(f.flight_number || f.callsign || '—')}</div><div class="sec">${esc(f.airline_short || f.airline || '')}${f.callsign && f.flight_number ? ' · ' + esc(f.callsign) : ''}</div></div></div>
+        <div class="froute"><div><b>${esc(f.airport_origin_code_iata || '—')}</b><small>${esc(f.airport_origin_city || '')}</small></div><div class="fline">${ico('plane')}</div><div><b>${esc(f.airport_destination_code_iata || '—')}</b><small>${esc(f.airport_destination_city || '')}</small></div></div>
+        <div class="fgrid">
+          <div><span>Hoogte</span><b>${alt != null ? nf(alt, 0) + ' m' : '—'}</b><small>${vs > 300 ? '↗ stijgt' : vs < -300 ? '↘ daalt' : 'kruist'}</small></div>
+          <div><span>Snelheid</span><b>${sp != null ? nf(sp, 0) + ' km/u' : '—'}</b><small>${f.heading != null ? 'koers ' + dirName(f.heading) : ''}</small></div>
+          <div><span>Afstand</span><b>${f.distance != null ? nf(f.distance, 1) + ' km' : '—'}</b><small>${f.closest_distance != null ? 'dichtstbij ' + nf(f.closest_distance, 1) : ''}</small></div>
+          <div><span>Toestel</span><b>${esc(f.aircraft_code || '—')}</b><small>${esc(f.aircraft_registration || '')}</small></div>
+        </div>
+        <div class="fmodel">${esc(f.aircraft_model || '')}</div>
+        ${photo ? `<img class="fphoto" src="${esc(photo)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}`;
+    }
+    this.radar(fl, f);
+    // tegels
+    const log = Object.values(flightLog()), d0 = new Date(this.now()); d0.setHours(0, 0, 0, 0);
+    const today = log.filter((e) => e.t >= +d0);
+    this.setTile('cnt', String(air.length), '', air.length ? `hoogste ${nf(Math.max(...air.map((x) => (x.altitude || 0) * FT)), 0)} m` : '');
+    this.setTile('today', String(today.length), 'vluchten', today.length ? `${new Set(today.map((e) => e.i || e.a)).size} maatschappijen` : 'telt vanaf nu');
+    const low = today.filter((e) => e.h != null && e.h > 0).sort((a, b) => a.h - b.h)[0];
+    this.setTile('low', low ? nf(low.h, 0) : '—', low ? 'm' : '', low ? `${low.n}${low.ds ? ' → ' + low.ds : ''}` : '');
+    const hrs = new Array(24).fill(0); today.forEach((e) => hrs[new Date(e.t).getHours()]++);
+    const bh = hrs.indexOf(Math.max(...hrs));
+    this.setTile('busy', today.length ? `${String(bh).padStart(2, '0')}:00` : '—', '', today.length ? `${hrs[bh]} vluchten` : '');
+    this.updAirport();
+    if (Date.now() - (this._topAt || 0) > 60e3) this.updTop();
+  }
+  radar(fl, cur) {
+    const R = this.cfg.radius_km || 25, sc = 100 / R, svg = this.el.querySelector('.frs');
+    const home = this.hass.config || {}, lat0 = home.latitude ?? 52.62, lon0 = home.longitude ?? 4.63;
+    const xy = (f) => [(f.longitude - lon0) * 111.32 * Math.cos((lat0 * Math.PI) / 180) * sc, -(f.latitude - lat0) * 110.57 * sc];
+    // kustlijn bij Egmond loopt ongeveer noord-zuid net ten westen van het huis
+    const coast = -0.35 * sc;
+    let s = `<defs><clipPath id="frc"><circle r="100"/></clipPath></defs>
+      <g clip-path="url(#frc)"><rect x="-110" y="-110" width="${110 + coast}" height="220" fill="rgba(70,140,220,.13)"/><rect x="${coast}" y="-110" width="${110 - coast}" height="220" fill="rgba(255,255,255,.02)"/>
+      <line x1="${coast}" y1="-110" x2="${coast + 3}" y2="110" stroke="rgba(120,180,255,.35)" stroke-dasharray="2 3"/></g>
+      ${[1 / 3, 2 / 3, 1].map((k) => `<circle r="${100 * k}" fill="none" stroke="rgba(255,255,255,${k === 1 ? 0.25 : 0.1})"/>`).join('')}
+      <text x="0" y="-103" class="frn">N</text><text x="${-100 * (2 / 3) + 4}" y="-4" class="frk">zee</text>
+      <text x="${100 / 3 + 2}" y="-2" class="frk">${nf(R / 3, 0)} km</text>
+      <g class="frhome"><circle r="3.2" fill="#ffc857"/><circle r="7" fill="none" stroke="rgba(255,200,87,.5)"/></g>`;
+    for (const f of fl) {
+      const [x, y] = xy(f); if (Math.hypot(x, y) > 104) continue;
+      const on = cur && f.id === cur.id, col = airlineColor(f);
+      const trail = (f.coordinates || []).slice(-25).map((p) => xy({ latitude: p[0], longitude: p[1] }));
+      if (trail.length > 1) s += `<polyline points="${trail.map((p) => p.map((v) => v.toFixed(1)).join(',')).join(' ')} ${x.toFixed(1)},${y.toFixed(1)}" fill="none" stroke="${on ? col : 'rgba(255,255,255,.18)'}" stroke-width="${on ? 1.4 : 0.8}"/>`;
+      s += `<g data-id="${esc(f.id)}" class="frp${on ? ' on' : ''}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${f.heading || 0})"><circle r="9" fill="transparent"/><path d="M0 -6 L1.2 -1.5 L6 1.5 L6 2.6 L1.2 1.4 L1 4.4 L2.6 5.6 L2.6 6.4 L0 5.6 L-2.6 6.4 L-2.6 5.6 L-1 4.4 L-1.2 1.4 L-6 2.6 L-6 1.5 L-1.2 -1.5 Z" fill="${on ? '#fff' : f.on_ground ? '#777' : col}" stroke="rgba(0,0,0,.5)" stroke-width=".5" transform="scale(${on ? 1.45 : 1.1})"/></g>`;
+      if (on) s += `<text x="${(x + 9).toFixed(1)}" y="${(y - 6).toFixed(1)}" class="frl">${esc(f.flight_number || f.callsign || '')}</text>`;
+    }
+    svg.innerHTML = s;
+    const air = fl.filter((f) => !f.on_ground).sort((a, b) => a.distance - b.distance);
+    this.el.querySelector('.flist').innerHTML = air.length ? air.slice(0, 8).map((f) => `
+      <button data-id="${esc(f.id)}" class="${cur && f.id === cur.id ? 'on' : ''}"><i style="background:${airlineColor(f)}"></i><b>${esc(f.flight_number || f.callsign || '—')}</b>
+      <span>${esc(f.airport_origin_code_iata || '?')} → ${esc(f.airport_destination_code_iata || '?')}</span><small>${f.altitude != null ? nf(f.altitude * FT / 1000, 1) + ' km' : ''} · ${nf(f.distance || 0, 0)} km</small></button>`).join('') : '<div class="empty">Geen vliegtuigen</div>';
+  }
+  updTop() {
+    this._topAt = Date.now();
+    const cut = Date.now() - this.range * 864e5, log = Object.values(flightLog()).filter((e) => e.t >= cut);
+    const by = {};
+    for (const e of log) { const k = e.n; const b = by[k] = by[k] || { n: e.n, a: e.a, i: e.i, o: e.o, ds: e.ds, m: e.m, k: 0, last: 0, d: 99 }; b.k++; b.last = Math.max(b.last, e.t); b.d = Math.min(b.d, e.d); if (e.m) b.m = e.m; }
+    const top = Object.values(by).sort((a, b) => b.k - a.k || b.last - a.last).slice(0, 10);
+    const ago = (t) => { const m = Math.round((Date.now() - t) / 6e4); return m < 60 ? `${m} min geleden` : m < 1440 ? `${Math.round(m / 60)} uur geleden` : `${Math.round(m / 1440)} d geleden`; };
+    const mx = Math.max(1, ...top.map((b) => b.k));
+    this.el.querySelector('.ftl').innerHTML = top.length ? `<table class="nt ftt"><tr><th>Vlucht</th><th>Route</th><th>Toestel</th><th>Keer</th><th>Laatst</th></tr>${top.map((b) => `
+      <tr><td><i style="background:${airlineColor({ airline_icao: b.i })}"></i><b>${esc(b.n)}</b><small>${esc(b.a)}</small></td><td>${esc(b.o || '?')} → ${esc(b.ds || '?')}</td><td>${esc(b.m)}</td>
+      <td><span class="fk"><i style="width:${(b.k / mx) * 100}%"></i></span>${b.k}×</td><td>${ago(b.last)}</td></tr>`).join('')}</table>`
+      : '<div class="empty">Nog niets bijgehouden. Vanaf nu telt het dashboard elke vlucht die overkomt; na een dag zie je hier de vaste gasten.</div>';
+    const al = {}; log.forEach((e) => { const k = e.a || e.i || '?'; (al[k] = al[k] || { k: 0, i: e.i }).k++; });
+    const at = Object.entries(al).sort((a, b) => b[1].k - a[1].k).slice(0, 6), am = Math.max(1, ...at.map((x) => x[1].k));
+    this.el.querySelector('.fal').innerHTML = at.length ? `<div class="devs">${at.map(([n, v]) => `<div class="dev"><div class="dn"><span>${esc(n)}</span><b>${v.k}</b></div><div class="db"><i style="width:${(v.k / am) * 100}%;background:${airlineColor({ airline_icao: v.i })}"></i></div></div>`).join('')}</div>` : '<div class="empty">Nog geen data</div>';
+  }
+  updAirport() {
+    const p = this.cfg.airport_prefix || 'sensor.flightradar24_', g = (k) => this.st(p + k), v = (k) => { const s = g(k); return s && !['unknown', 'unavailable'].includes(s.state) ? s.state : null; };
+    const box = this.el.querySelector('.fap');
+    if (v('airport_arrivals_on_time') == null) { box.innerHTML = '<div class="empty">Kies een luchthaven in de Flightradar24-integratie (bijv. AMS).</div>'; return; }
+    const pct = (a, b) => { const x = Number(a), y = Number(b); return x + y ? Math.round((x / (x + y)) * 100) : 0; };
+    const ap = pct(v('airport_arrivals_on_time'), v('airport_arrivals_delayed')), dp = pct(v('departures_on_time'), v('departures_delayed'));
+    const wd = Number(v('airport_wind_direction')), ws = v('airport_wind_speed');
+    // Schiphol: bij zuidwestenwind meestal landen op de Polderbaan (boven Egmond/IJmuiden langs)
+    box.innerHTML = `
+      <div class="apr"><span>Aankomsten op tijd</span><b>${ap}%</b></div><div class="db"><i style="width:${ap}%;background:#6fdc9a"></i></div>
+      <div class="apr"><span>Vertrek op tijd</span><b>${dp}%</b></div><div class="db"><i style="width:${dp}%;background:${dp < 50 ? '#ff9f5a' : '#6fdc9a'}"></i></div>
+      <div class="apg"><div><span>Gem. vertraging</span><b>${v('departures_delay_average') ?? '—'} min</b></div><div><span>Geannuleerd</span><b>${(Number(v('arrivals_canceled')) || 0) + (Number(v('departures_canceled')) || 0)}</b></div>
+      <div><span>Wind</span><b>${isNaN(wd) ? '—' : dirName(wd)} ${ws != null ? nf(ws, 0) : ''}</b></div><div><span>Zicht</span><b>${v('airport_visibility') != null ? nf(v('airport_visibility'), 1) + ' km' : '—'}</b></div></div>`;
+  }
+}
+
+const TYPES = { flights: FlightsPage, lights: LightsPage, energy: EnergyPage, weather: WeatherPage, sea: SeaPage };
 // Voor het weerblok op het hoofddashboard
 export function windInfo(card, cfg) { return Page.prototype._wind.call({ cfg, st: (id) => card._st(id) }); }
 export { WX_NL, BFT, dirName, sunTimes as sunTimesFn };
@@ -877,6 +1032,32 @@ export const PAGE_STYLE = `
 .lt.un { opacity:.45; }
 .lhint { text-align:center; font-size:11.5px; opacity:.4; margin:4px 0 8px; }
 @media (max-width: 900px) { .lrooms { grid-template-columns: 1fr; } .lgrid { grid-template-columns: 1fr 1fr; } }
+
+.fnow .pt, .fradar .pt { margin-bottom:4px; } .fsrc { font-size:11px; opacity:.55; }
+.fnw { display:grid; grid-template-columns: 1.15fr 1fr; gap:12px; align-items:stretch; min-height:300px; }
+.fstage { position:relative; min-height:260px; border-radius:14px; overflow:hidden; background: radial-gradient(90% 80% at 50% 40%, rgba(255,255,255,.06), transparent 70%); cursor:pointer; }
+.fstage canvas { position:absolute; inset:0; display:block; }
+.finfo { display:flex; flex-direction:column; gap:10px; min-width:0; }
+.fhd { display:flex; align-items:center; gap:10px; } .fal1 { width:6px; height:38px; border-radius:3px; flex:none; }
+.fcs { font-size:24px; font-weight:650; letter-spacing:.01em; }
+.froute { display:flex; align-items:center; gap:8px; padding:10px 12px; border-radius:12px; background: rgba(255,255,255,.05); }
+.froute > div:not(.fline) { display:flex; flex-direction:column; min-width:0; } .froute b { font-size:18px; font-weight:650; } .froute small { font-size:11px; opacity:.6; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:110px; }
+.fline { flex:1; height:1px; background: linear-gradient(90deg, transparent, rgba(255,255,255,.35), transparent); position:relative; display:grid; place-items:center; } .fline svg { width:18px; height:18px; transform: rotate(90deg); background:#16181c; padding:0 4px; color:#ffc857; }
+.fgrid { display:grid; grid-template-columns:1fr 1fr; gap:8px; } .fgrid div { display:flex; flex-direction:column; padding:8px 10px; border-radius:11px; background: rgba(255,255,255,.04); }
+.fgrid span { font-size:11px; opacity:.55; } .fgrid b { font-size:16px; font-weight:600; font-variant-numeric: tabular-nums; } .fgrid small { font-size:11px; opacity:.6; }
+.fmodel { font-size:12.5px; opacity:.7; } .fphoto { width:100%; max-height:120px; object-fit:cover; border-radius:12px; opacity:.92; }
+.frw { display:grid; grid-template-columns: minmax(0,1.2fr) minmax(0,1fr); gap:12px; align-items:center; }
+.frs { width:100%; max-height:320px; display:block; overflow:visible; } .frs text { font-family:inherit; } .frn { fill:rgba(255,255,255,.6); font-size:8px; text-anchor:middle; font-weight:600; } .frk { fill:rgba(255,255,255,.4); font-size:6.5px; }
+.frl { fill:#fff; font-size:7.5px; font-weight:600; paint-order:stroke; stroke:rgba(10,12,15,.8); stroke-width:2px; } .frp { cursor:pointer; transition: transform 1s linear; }
+.flist { display:flex; flex-direction:column; gap:4px; max-height:300px; overflow:auto; scrollbar-width:none; }
+.flist button { all:unset; cursor:pointer; display:grid; grid-template-columns: 6px auto 1fr; grid-template-rows:auto auto; column-gap:8px; padding:7px 9px; border-radius:10px; background: rgba(255,255,255,.04); transition: background .2s; }
+.flist button:hover { background: rgba(255,255,255,.09); } .flist button.on { background: rgba(255,255,255,.12); box-shadow: 0 0 0 1px rgba(255,255,255,.2); }
+.flist i { grid-row: span 2; width:6px; border-radius:3px; } .flist b { font-size:13px; } .flist span { font-size:12px; opacity:.75; text-align:right; } .flist small { grid-column: 2 / 4; font-size:11px; opacity:.55; }
+.ftt td { vertical-align:middle; } .ftt td:first-child { display:flex; align-items:center; gap:7px; } .ftt td:first-child small { opacity:.55; font-size:11px; } .ftt i { width:4px !important; height:22px !important; border-radius:2px; margin:0 !important; }
+.fk { display:inline-block; width:50px; height:4px; border-radius:2px; background: rgba(255,255,255,.1); margin-right:7px; vertical-align:middle; overflow:hidden; } .fk i { display:block; height:100% !important; width:0; background:#ffc857 !important; border-radius:2px; }
+.apr { display:flex; justify-content:space-between; font-size:12.5px; margin-top:8px; } .apr span { opacity:.75; } .apr b { font-variant-numeric: tabular-nums; }
+.apg { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px; } .apg div { display:flex; flex-direction:column; } .apg span { font-size:11px; opacity:.55; } .apg b { font-size:14px; font-weight:600; }
+@media (max-width: 1100px) { .fnw, .frw { grid-template-columns: 1fr; } .fstage { min-height:220px; } }
 @media (max-width: 1100px) { .notes { grid-template-columns: 1fr; } }
 @media (max-width: 1100px) { .g4 { grid-template-columns: repeat(2, minmax(0,1fr)); } .s3, .s4 { grid-column: span 2; } .days { grid-template-columns: repeat(4, minmax(0,1fr)); } }
 @media (max-width: 900px) {
