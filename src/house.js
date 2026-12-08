@@ -72,6 +72,17 @@ export function buildHouse() {
   // ---- straat, stoep en tuin (zoals in het eigen model) ----
   const S = new THREE.Group(); H.add(S);
   box(9.3, 0.06, 2.6, 2.87, 0.03, -1.5, mat.pave, S, false);
+  // groenstrook met kleine plantjes aan de overkant van het voetpad
+  { box(9.3, 0.08, 0.9, 2.87, 0.04, -3.3, M(0x4f6b38, { roughness: 1 }), S, false);
+    box(9.3, 0.12, 0.08, 2.87, 0.06, -2.84, M(0x8d8a84, { roughness: 0.9 }), S, false); // kantsteen
+    const greens = [0x5d7a3e, 0x4a6a34, 0x6f8a45, 0x557245].map((c) => M(c, { roughness: 1 }));
+    const flowers = [0xf2d16b, 0xe58fb0, 0xffffff, 0xb59ce8].map((c) => M(c, { roughness: 0.8 }));
+    const rnd = (i) => { const x = Math.sin(i * 91.7) * 43758.5; return x - Math.floor(x); };
+    for (let i = 0; i < 22; i++) {
+      const x = -1.55 + i * 0.41 + (rnd(i) - 0.5) * 0.2, z = -3.3 + (rnd(i + 40) - 0.5) * 0.45, r = 0.09 + rnd(i + 7) * 0.1;
+      const o = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 7), greens[i % 4]); o.position.set(x, 0.08 + r * 0.6, z); o.scale.y = 0.8; o.castShadow = true; S.add(o);
+      if (i % 3 !== 1) for (let k = 0; k < 3; k++) { const f = new THREE.Mesh(new THREE.SphereGeometry(0.025, 6, 4), flowers[(i + k) % 4]); const a = rnd(i * 3 + k) * 6.28; f.position.set(x + Math.cos(a) * r * 0.6, 0.08 + r * 1.15, z + Math.sin(a) * r * 0.6); S.add(f); }
+    } }
   box(1.3, 0.05, 9.6, -0.65, 0.025, 4.8, mat.tilesG, S, false); // eigen zijpad langs het huis naar de tuin
   box(4.98, 0.05, 5.33, 1.19, 0.025, 6.93, mat.tilesG, S, false); // achtertuin: tegels
   for (let i = 0; i < 13; i++) box(0.02, 0.051, 5.33, -1.1 + 0.4 * i, 0.025, 6.93, M(0x34373a), S, false);
@@ -126,7 +137,8 @@ export function buildHouse() {
   // ---- huis ----
   const G = new THREE.Group(); H.add(G);
   box(5.88, 0.12, 4.27, 2.94, 0.0, 2.13, mat.slab, G, false); box(2.2, 0.12, 5.33, 4.78, 0.0, 6.93, mat.slab, G, false);
-  wall(0, 0, 5.88, 0, EAVE, mat.brick, G); const wBack = wall(0, D, 3.68, D, EAVE, mat.brick, G); const wEast = wall(0, 0, 0, D, EAVE, mat.brick, G); wall(5.88, 0, 5.88, D, EAVE, mat.brick2, G);
+  wall(0, 0, 5.88, 0, EAVE, mat.brick, G); const wBack = wall(0.125, D, 3.68, D, EAVE, mat.render, G, 0, 0.27); // achtergevel wit gestuct
+  const plint = box(3.805, 0.4, 0.29, 1.9025, 0.2, D, M(0x3b3d40, { roughness: 0.9 }), G); // donkergrijze plint, 40 cm const wEast = wall(0, 0, 0, D, EAVE, mat.brick, G); wall(5.88, 0, 5.88, D, EAVE, mat.brick2, G);
   // uitbouw (keuken + badkamer) met lessenaarsdak
   const uEast = wall(3.68, D, 3.68, 9.6, 2.5, mat.render, G); wall(5.88, D, 5.88, 9.6, 3.2, mat.brick2, G); const uBack = wall(3.68, 9.6, 5.63, 9.6, 2.5, mat.render, G); // stopt tegen de zijgevel (geen overlap = geen geflikker)
   const uRoof = box(2.7, 0.12, 5.6, 4.7, 2.88, 6.93, mat.tile, G); uRoof.rotation.z = 0.29; const uGutter = box(0.12, 0.12, 5.6, 3.42, 2.48, 6.93, mat.frame, G, false);
@@ -138,7 +150,7 @@ export function buildHouse() {
 
   // zadeldak met puntgevels voor en achter
   const gs = new THREE.Shape([[0, 2.75], [5.88, 2.75], [5.88, EAVE], [2.94, RID], [0, EAVE]].map((p) => new THREE.Vector2(p[0], p[1])));
-  const gables = []; for (const z of [-0.125, D - 0.125]) { const g = new THREE.Mesh(new THREE.ExtrudeGeometry(gs, { depth: 0.25, bevelEnabled: false }), mat.brick); g.position.z = z; g.castShadow = g.receiveShadow = true; G.add(g); gables.push(g); }
+  const gables = []; for (const z of [-0.125, D - 0.135]) { const back = z > 0; const g = new THREE.Mesh(new THREE.ExtrudeGeometry(gs, { depth: back ? 0.27 : 0.25, bevelEnabled: false }), back ? mat.render : mat.brick); g.position.z = z; g.castShadow = g.receiveShadow = true; G.add(g); gables.push(g); }
   const ang = Math.atan2(RID - EAVE + 0.25, 2.94 + 0.35), L = Math.hypot(RID - EAVE + 0.25, 3.29), RD = D + 0.7;
   mat.roof.map = tileTex(L, RD / 0.9); mat.tile.map = tileTex(2.7, 5.6 / 0.9);
   function slope(left, parent, m = mat.roof) {
@@ -197,7 +209,7 @@ export function buildHouse() {
     box(w, h, 0.01, x, yc, face + dir * 0.05, new THREE.MeshStandardMaterial({ color: 0xa9c2d6, transparent: true, opacity: 0.18, roughness: 0.05, metalness: 0.3, depthWrite: false }), WG, false);
   };
   const WK = WIN.filter((w) => w.room === 'woonkamer');
-  blind(1.43, 1.6, 1.55, -0.125, 1.13, -1, WK[0]); blind(3.17, 1.6, 1.55, -0.125, 0.96, -1, WK[1]); blind(1.88, 1.5, 1.3, D + 0.125, 1.45, 1, WK[2]);
+  blind(1.43, 1.6, 1.55, -0.125, 1.13, -1, WK[0]); blind(3.17, 1.6, 1.55, -0.125, 0.96, -1, WK[1]); blind(1.88, 1.5, 1.3, D + 0.135, 1.45, 1, WK[2]);
   win('keuken', 3.53, 1.08, 5.0, 0.8, 2.05, 'x'); win('keuken', 3.53, 1.6, 6.72, 0.95, 1.0, 'x');
   win('kantoor', 0.18, 3.95, 2.4, 1.1, 0.85, 'x'); // dakkapel
 
@@ -227,4 +239,4 @@ export function buildHouse() {
 }
 
 // Wereld-coördinaten (na plaatsing van H): huis x -2,9..2,9, straat z ≈ -9, tuin tot z ≈ 5, groenstrook tot z ≈ 9.
-export const BOUNDS = { x0: -4.55, x1: 4.75, z0: -7.75, z1: 10.4 };
+export const BOUNDS = { x0: -4.55, x1: 4.75, z0: -8.45, z1: 10.4 };
