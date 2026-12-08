@@ -849,11 +849,12 @@ class FlightsPage extends Page {
     const hr = air.filter((x) => this.hears(x));
     this.setTile('cnt', String(hr.length), '', `${air.length} in de buurt`);
     this.setTile('today', String(today.length), 'vluchten', today.length ? `${new Set(today.map((e) => e.i || e.a)).size} maatschappijen` : 'telt vanaf nu');
-    const low = today.filter((e) => e.h != null && e.h > 0).sort((a, b) => a.h - b.h)[0];
+    const all = log.filter((e) => e.t >= +d0);
+    const low = all.filter((e) => e.h != null && e.h > 0).sort((a, b) => a.h - b.h)[0];
     this.setTile('low', low ? nf(low.h, 0) : '—', low ? 'm' : '', low ? `${low.n}${low.ds ? ' → ' + low.ds : ''}` : '');
-    const hrs = new Array(24).fill(0); today.forEach((e) => hrs[new Date(e.t).getHours()]++);
+    const hrs = new Array(24).fill(0); all.forEach((e) => hrs[new Date(e.t).getHours()]++);
     const bh = hrs.indexOf(Math.max(...hrs));
-    this.setTile('busy', today.length ? `${String(bh).padStart(2, '0')}:00` : '—', '', today.length ? `${hrs[bh]} vluchten` : '');
+    this.setTile('busy', all.length ? `${String(bh).padStart(2, '0')}:00` : '—', '', all.length ? `${hrs[bh]} vluchten in de buurt` : '');
     this.updAirport();
     if (Date.now() - (this._topAt || 0) > 60e3) this.updTop();
   }
@@ -1109,8 +1110,8 @@ export const PAGE_STYLE = `
 .fgrid { display:grid; grid-template-columns:1fr 1fr; gap:8px; } .fgrid div { display:flex; flex-direction:column; padding:8px 10px; border-radius:11px; background: rgba(255,255,255,.04); }
 .fgrid span { font-size:11px; opacity:.55; } .fgrid b { font-size:16px; font-weight:600; font-variant-numeric: tabular-nums; } .fgrid small { font-size:11px; opacity:.6; }
 .fmodel { font-size:12.5px; opacity:.7; } .fphoto { width:100%; max-height:120px; object-fit:cover; border-radius:12px; opacity:.92; }
-.frw { display:grid; grid-template-columns: minmax(0,1.75fr) minmax(0,1fr); gap:12px; align-items:center; }
-.frs { width:100%; max-height:440px; display:block; overflow:visible; } .frs text { font-family:inherit; } .frn { fill:rgba(255,255,255,.6); font-size:8px; text-anchor:middle; font-weight:600; } .frk { fill:rgba(255,255,255,.4); font-size:6.5px; }
+.frw { display:grid; grid-template-columns: minmax(0,2.3fr) minmax(0,1fr); gap:10px; align-items:center; }
+.frs { width:100%; max-height:500px; display:block; overflow:visible; } .frs text { font-family:inherit; } .frn { fill:rgba(255,255,255,.6); font-size:8px; text-anchor:middle; font-weight:600; } .frk { fill:rgba(255,255,255,.4); font-size:6.5px; }
 .frl { fill:#fff; font-size:7.5px; font-weight:600; paint-order:stroke; stroke:rgba(10,12,15,.8); stroke-width:2px; } .frp { cursor:pointer; transition: transform 1s linear; }
 .flist { display:flex; flex-direction:column; gap:4px; max-height:300px; overflow:auto; scrollbar-width:none; }
 .flist button { all:unset; cursor:pointer; display:grid; grid-template-columns: 6px auto 1fr; grid-template-rows:auto auto; column-gap:8px; padding:7px 9px; border-radius:10px; background: rgba(255,255,255,.04); transition: background .2s; }
