@@ -867,6 +867,7 @@ class FlightsPage extends Page {
     const P = (a, b) => xy({ latitude: a, longitude: b }).map((v) => v.toFixed(1)).join(',');
     // kustlijn Den Helder - Noordwijk (benadering); zee ligt west ervan
     const coast = [[53.2, 4.80], [52.96, 4.72], [52.77, 4.655], [52.62, 4.622], [52.46, 4.565], [52.37, 4.52], [52.24, 4.43], [51.9, 4.15]];
+    { const d = lon0 - 0.004 - 4.622; if (Math.abs(lat0 - 52.62) < 0.08 && Math.abs(d) < 0.05) coast.forEach((c) => { c[1] += d; }); }
     const sea = `${coast.map((c) => P(...c)).join(' ')} -400,400 -400,-400`;
     // banen van Schiphol (drempels, benadering) + verlengde naderingslijnen naar het noorden
     const RWY = [['Polderbaan', 52.3629, 4.7119, 52.3286, 4.7089, true], ['Zwanenburgbaan', 52.3313, 4.7400, 52.2905, 4.7373, true], ['Aalsmeerbaan', 52.3211, 4.7802, 52.2907, 4.7778], ['Kaagbaan', 52.2880, 4.7342, 52.3043, 4.7777], ['Buitenveldertbaan', 52.3166, 4.7463, 52.3184, 4.7972], ['Oostbaan', 52.3001, 4.7832, 52.3135, 4.8028]];
@@ -881,7 +882,7 @@ class FlightsPage extends Page {
     let s = `<defs><clipPath id="frc"><circle r="100"/></clipPath></defs>
       <g clip-path="url(#frc)"><rect x="-110" y="-110" width="220" height="220" fill="rgba(255,255,255,.02)"/><polygon points="${sea}" fill="rgba(70,140,220,.13)"/>
       <polyline points="${coast.map((c) => P(...c)).join(' ')}" fill="none" stroke="rgba(120,180,255,.35)" stroke-dasharray="2 3"/>
-      ${rw}<text x="${(sx + 10).toFixed(1)}" y="${(sy - 4).toFixed(1)}" class="frap">Schiphol</text></g>
+      <circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="${(4.2 * sc).toFixed(1)}" fill="rgba(255,255,255,.06)"/>${rw}<text x="${(sx + 10).toFixed(1)}" y="${(sy - 4).toFixed(1)}" class="frap">Schiphol</text></g>
       ${ring(10, true)}${Z !== R ? ring(Z, true) : ''}${ring(R, false)}
       <text x="0" y="-103" class="frn">N</text><text x="-70" y="-30" class="frk">zee</text>
       <g class="frhome"><circle r="3.2" fill="#ffc857"/><circle r="7" fill="none" stroke="rgba(255,200,87,.5)"/></g>`;
@@ -1058,7 +1059,7 @@ export const PAGE_STYLE = `
 .fbig { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:block; }
 .fsil { position:absolute; inset:0; display:grid; place-items:center; color:rgba(255,255,255,.25); } .fsil svg { width:42%; height:42%; transform: rotate(45deg); }
 .fcap { position:absolute; left:0; right:0; bottom:0; display:flex; justify-content:space-between; align-items:flex-end; gap:8px; padding:26px 14px 11px; background: linear-gradient(transparent, rgba(8,10,13,.8)); font-size:12px; } .fcap b { font-size:14px; font-weight:600; } .fcap span { opacity:.7; }
-.frw1 { stroke:rgba(255,255,255,.85); stroke-width:1.8; stroke-linecap:round; } .frx { stroke:rgba(255,200,87,.35); stroke-width:.7; stroke-dasharray:3 2.5; }
+.frw1 { stroke:rgba(255,255,255,.85); stroke-width:1.5; stroke-linecap:round; } .frx { stroke:rgba(255,200,87,.35); stroke-width:.7; stroke-dasharray:3 2.5; }
 .frap { fill:rgba(255,255,255,.65); font-size:6.5px; font-weight:600; }
 .finfo { display:flex; flex-direction:column; gap:10px; min-width:0; }
 .fhd { display:flex; align-items:center; gap:10px; } .fal1 { width:6px; height:38px; border-radius:3px; flex:none; }
