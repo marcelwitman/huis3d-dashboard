@@ -621,14 +621,14 @@ class Huis3dCard extends HTMLElement {
     const hm = (t) => new Date(t).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
     // grafiekje: 6 uur terug tot 18 uur vooruit
     const x0 = now - 6 * 3600e3, x1 = now + 18 * 3600e3, pts = fc.filter((p) => p[0] >= x0 - 3600e3 && p[0] <= x1 + 3600e3);
-    const W = 260, H = 64, vs = pts.map((p) => p[1]), lo = Math.min(...vs, cur), hi = Math.max(...vs, cur);
+    const W = 260, H = 50, vs = pts.map((p) => p[1]), lo = Math.min(...vs, cur), hi = Math.max(...vs, cur);
     const X = (t) => ((t - x0) / (x1 - x0)) * W, Y = (v) => 8 + (1 - (v - lo) / (hi - lo || 1)) * (H - 20);
     const line = pts.map((p) => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(' ');
     const marks = ext.filter((e) => e.t > x0 && e.t < x1).map((e) => `<circle cx="${X(e.t).toFixed(1)}" cy="${Y(e.v).toFixed(1)}" r="2.4" fill="${e.hw ? '#ffc857' : '#9fb3c8'}"/><text x="${X(e.t).toFixed(1)}" y="${e.hw ? Y(e.v) - 5 : Y(e.v) + 11}" text-anchor="middle">${hm(e.t)}</text>`).join('');
     const chart = `<svg viewBox="0 0 ${W} ${H}" class="tsp" preserveAspectRatio="none"><polygon points="0,${H} ${line} ${W},${H}" fill="rgba(100,170,255,.13)"/><polyline points="${line}" fill="none" stroke="#7fb8ff" stroke-width="1.6"/>
       <line x1="${X(now)}" x2="${X(now)}" y1="0" y2="${H}" stroke="rgba(255,255,255,.35)" stroke-dasharray="2 2"/><circle cx="${X(now)}" cy="${Y(cur).toFixed(1)}" r="3.2" fill="#fff"/>${marks}</svg>`;
-    el.innerHTML = `<div class="fo-h"><span>${svg('wave')} Eb en vloed</span><small>${rising == null ? '' : rising ? 'vloed · opkomend' : 'eb · afgaand'}</small></div>${chart}
-      <div class="mrows"><div><span>Waterstand nu</span><b>${Math.round(cur)} cm NAP</b></div>${nexts.map((e) => `<div><span>${e.hw ? 'Hoogwater' : 'Laagwater'}</span><b>${hm(e.t)}${e.v != null ? ' · ' + Math.round(e.v) + ' cm' : ''}</b></div>`).join('')}</div>`;
+    el.innerHTML = `<div class="fo-h"><span>${svg('wave')} Eb en vloed</span><small>${rising == null ? '' : rising ? 'vloed · ' : 'eb · '}${Math.round(cur)} cm</small></div>${chart}
+      <div class="tnx">${nexts.map((e) => `<div><span>${e.hw ? 'Hoogwater' : 'Laagwater'}</span><b>${hm(e.t)}</b></div>`).join('')}</div>`;
   }
 
   _updFlyover() {
@@ -925,12 +925,13 @@ nav button.active { color:#fff; background: rgba(255,255,255,.12); box-shadow: 0
 .wsty { align-self:flex-start; margin-top:4px; font-size:10.5px; padding:1px 8px; border-radius:20px; border:1px solid; white-space:nowrap; text-transform:capitalize; }
 .wshr { display:flex; justify-content:space-between; padding-top:8px; border-top:1px solid rgba(255,255,255,.08); }
 .wshr:empty { display:none; } .wshr div { display:flex; flex-direction:column; align-items:center; font-size:11.5px; gap:1px; } .wshr span { opacity:.55; font-size:10.5px; } .wshr .wx { width:26px; height:26px; } .wshr b { font-weight:600; }
-.wsf { display:flex; flex-direction:column; gap:3px; font-size:11.5px; opacity:.85; flex-wrap:wrap; } .wsf span { display:flex; align-items:center; gap:5px; } .wsf svg { width:14px; height:14px; } .wsf .rain { color:#8cc4ff; } .wsf .dry { color:#ffd27a; }
+.wsf { display:flex; flex-direction:column; gap:3px; font-size:11.5px; opacity:.85; flex-wrap:nowrap; } .wsf span { display:flex; align-items:center; gap:5px; } .wsf svg { width:14px; height:14px; } .wsf .rain { color:#8cc4ff; } .wsf .dry { color:#ffd27a; }
 .card.people { flex-direction:column; align-items:stretch; gap:8px; cursor:default; }
 .card.people:hover { transform:none; }
 .fo-d { display:grid; grid-template-columns: repeat(3, 1fr); gap:6px; } .fo-d div { display:flex; flex-direction:column; padding:7px 9px; border-radius:11px; background: rgba(255,255,255,.05); min-width:0; } .fo-d b { font-size:15px; font-weight:600; white-space:nowrap; color:#ffd88a; font-variant-numeric: tabular-nums; } .fo-d small { font-size:11px; opacity:.6; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .mrows { display:flex; flex-direction:column; gap:5px; } .mrows div { display:flex; justify-content:space-between; align-items:baseline; gap:10px; font-size:12.5px; } .mrows span { opacity:.6; } .mrows b { font-weight:600; color:#ffd88a; font-variant-numeric: tabular-nums; white-space:nowrap; }
-.card.ftide { flex-direction:column; align-items:stretch; gap:8px; cursor:pointer; } .tsp { width:100%; height:64px; display:block; overflow:visible; } .tsp text { font-size:8.5px; fill:rgba(255,255,255,.6); font-family:inherit; }
+.card.ftide { flex-direction:column; align-items:stretch; gap:8px; cursor:pointer; } .tnx { display:grid; grid-template-columns:1fr 1fr; gap:8px; } .tnx div { display:flex; justify-content:space-between; align-items:baseline; font-size:12.5px; padding:5px 9px; border-radius:10px; background: rgba(255,255,255,.05); } .tnx span { opacity:.6; } .tnx b { color:#ffd88a; font-weight:600; font-variant-numeric: tabular-nums; }
+.tsp { width:100%; height:50px; display:block; overflow:visible; } .tsp text { font-size:8.5px; fill:rgba(255,255,255,.6); font-family:inherit; }
 .wsf .moon { opacity:.9; } .wsf .moon svg { width:14px; height:14px; }
 .card.fover { flex-direction:column; align-items:stretch; gap:8px; cursor:pointer; animation: foin .5s ease; } .card.fover[hidden] { display:none; }
 @keyframes foin { from { opacity:0; transform: translateY(8px); } to { opacity:1; transform:none; } }
