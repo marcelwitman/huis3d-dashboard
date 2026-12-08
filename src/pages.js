@@ -831,7 +831,7 @@ class FlightsPage extends Page {
     const st = this.st(this.ent());
     if (!st) { this.el.querySelector('.finfo').innerHTML = `<div class="empty">Sensor <code>${esc(this.ent())}</code> niet gevonden. Installeer de Flightradar24-integratie.</div>`; return; }
     const fl = this.flights(), air = fl.filter((f) => !f.on_ground), f = this.cur(fl);
-    this.el.querySelector('.ph .sub').textContent = air.length ? `${air.filter((x) => this.hears(x)).length} hoorbaar boven het huis · ${air.length} in de buurt` : 'Even geen vliegtuigen in de buurt';
+    this.el.querySelector('.ph .sub').textContent = air.length ? `${air.filter((x) => this.hears(x)).length} boven het huis · ${air.length} in de buurt` : 'Even geen vliegtuigen in de buurt';
     this.stage(f);
     this.el.querySelector('.fsrc').textContent = f ? (this.sel ? 'gekozen' : 'dichtstbij') : '';
     const box = this.el.querySelector('.finfo');
@@ -952,7 +952,7 @@ class FlightsPage extends Page {
     this.el.querySelector('.ftl').innerHTML = top.length ? `<table class="nt ftt"><tr><th>Vlucht</th><th>Route</th><th>Toestel</th><th>Keer</th><th>Laatst</th></tr>${top.map((b) => `
       <tr><td><i style="background:${airlineColor({ airline_icao: b.i })}"></i><b>${esc(b.n)}</b><small>${esc(b.a)}</small></td><td>${esc(b.o || '?')} → ${esc(b.ds || '?')}</td><td>${esc(b.m)}</td>
       <td><span class="fk"><i style="width:${(b.k / mx) * 100}%"></i></span>${b.k}×</td><td>${ago(b.last)}</td></tr>`).join('')}</table>`
-      : '<div class="empty">Nog niets gehoord in deze periode. Het dashboard telt elke vlucht die hoorbaar over het huis komt; na een dag zie je hier de vaste gasten.</div>';
+      : '<div class="empty">Nog niets overgekomen in deze periode. Het dashboard telt elke vlucht die dicht over het huis komt; na een dag zie je hier de vaste gasten.</div>';
     const al = {}; log.forEach((e) => { const k = e.a || e.i || '?'; (al[k] = al[k] || { k: 0, i: e.i }).k++; });
     const at = Object.entries(al).sort((a, b) => b[1].k - a[1].k).slice(0, 6), am = Math.max(1, ...at.map((x) => x[1].k));
     this.el.querySelector('.fal').innerHTML = at.length ? `<div class="devs">${at.map(([n, v]) => `<div class="dev"><div class="dn"><span>${esc(n)}</span><b>${v.k}</b></div><div class="db"><i style="width:${(v.k / am) * 100}%;background:${airlineColor({ airline_icao: v.i })}"></i></div></div>`).join('')}</div>` : '<div class="empty">Nog geen data</div>';
