@@ -887,7 +887,6 @@ class FlightsPage extends Page {
     const cl = line(coast, 10);
     let s = `<g clip-path="url(#frc)"><circle r="100" fill="url(#frbg)"/>
       <polygon points="${cl} -400,400 -400,-400" fill="rgba(60,130,210,.07)"/>
-      <polyline points="${line(coast.map(([a, b]) => [a, b + 0.03]), 10)}" fill="none" stroke="rgba(230,205,140,.04)" stroke-width="5"/>
       <polyline points="${line([[52.468, 4.58], [52.47, 4.66], [52.43, 4.75], [52.415, 4.85], [52.38, 4.92]], 6)}" fill="none" stroke="rgba(60,130,210,.18)" stroke-width="1.4"/>`;
     // Schiphol: vergroot ingetekend rond het eigen punt
     const C = m(52.3086, 4.7639), k0 = P.km(52.3086, 4.7639), z = 1.5;
@@ -903,7 +902,7 @@ class FlightsPage extends Page {
     // ringen + hoorbaar-zone
     const A = this.aud();
     s += `<circle r="${rk(A).toFixed(1)}" fill="rgba(255,200,87,.035)" stroke="rgba(255,200,87,.25)" stroke-dasharray="2 2"/>`;
-    for (const d of [1, 10, 25]) s += `<circle r="${rk(d).toFixed(1)}" fill="none" stroke="rgba(255,255,255,.1)"/><text x="${(rk(d) * 0.7071 + 1.5).toFixed(1)}" y="${(-rk(d) * 0.7071).toFixed(1)}" class="frk">${d} km</text>`;
+    for (const d of [1, 10, 25]) s += `<circle r="${rk(d).toFixed(1)}" fill="none" stroke="rgba(255,255,255,.1)"/>${d === 1 ? '' : `<text x="${(rk(d) * 0.7071 + 1.5).toFixed(1)}" y="${(-rk(d) * 0.7071).toFixed(1)}" class="frk">${d} km</text>`}`;
     s += `<circle r="100" fill="none" stroke="rgba(120,255,170,.15)"/>
       ${Array.from({ length: 36 }, (_, i) => { const a = (i * 10 * Math.PI) / 180, l = i % 9 === 0 ? 6 : 3; return `<line x1="${(Math.sin(a) * 100).toFixed(1)}" y1="${(-Math.cos(a) * 100).toFixed(1)}" x2="${(Math.sin(a) * (100 - l)).toFixed(1)}" y2="${(-Math.cos(a) * (100 - l)).toFixed(1)}" stroke="rgba(120,255,170,.18)" stroke-width=".6"/>`; }).join('')}
       <text x="0" y="-103" class="frn">N</text>
