@@ -790,7 +790,7 @@ class FlightsPage extends Page {
     this.el.innerHTML = this.head(c.name || 'Vliegtuigen', '') + `
       <div class="grid g4">
         ${this.panel('s2 fnow', `${ico('plane')} Nu boven ons`, `<div class="fnw"><div class="fstage"></div><div class="finfo"></div></div>`, '<span class="fsrc"></span>')}
-        ${this.panel('s2 fradar', `${ico('gauge')} Radar · ${nf((c.radar_km || 40), 0)} km`, `<div class="frw"><svg class="frs" viewBox="-110 -110 220 220"></svg><div class="flist"></div></div>`)}
+        ${this.panel('s2 fradar', `${ico('gauge')} Radar · ${nf((c.radar_km || 45), 0)} km`, `<div class="frw"><svg class="frs" viewBox="-110 -110 220 220"></svg><div class="flist"></div></div>`)}
         ${this.tile('cnt', 'plane', 'In de buurt nu', '#7fc0ff')}
         ${this.tile('today', 'chart', 'Vandaag overgekomen', '#ffc857')}
         ${this.tile('low', 'down', 'Laagste vandaag', '#6fdc9a')}
@@ -861,7 +861,7 @@ class FlightsPage extends Page {
       : `<div class="fsil" style="color:${airlineColor(f)}">${ico('plane')}</div>${cap}`;
   }
   radar(fl, cur) {
-    const R = this.cfg.radar_km || 40, Z = this.cfg.radius_km || 25, sc = 100 / R, svg = this.el.querySelector('.frs');
+    const R = this.cfg.radar_km || 45, Z = this.cfg.radius_km || 25, sc = 100 / R, svg = this.el.querySelector('.frs');
     const home = this.hass.config || {}, lat0 = home.latitude ?? 52.62, lon0 = home.longitude ?? 4.63;
     const xy = (f) => [(f.longitude - lon0) * 111.32 * Math.cos((lat0 * Math.PI) / 180) * sc, -(f.latitude - lat0) * 110.57 * sc];
     const P = (a, b) => xy({ latitude: a, longitude: b }).map((v) => v.toFixed(1)).join(',');
@@ -881,7 +881,7 @@ class FlightsPage extends Page {
     let s = `<defs><clipPath id="frc"><circle r="100"/></clipPath></defs>
       <g clip-path="url(#frc)"><rect x="-110" y="-110" width="220" height="220" fill="rgba(255,255,255,.02)"/><polygon points="${sea}" fill="rgba(70,140,220,.13)"/>
       <polyline points="${coast.map((c) => P(...c)).join(' ')}" fill="none" stroke="rgba(120,180,255,.35)" stroke-dasharray="2 3"/>
-      ${rw}<text x="${(sx + 9).toFixed(1)}" y="${(sy + 2).toFixed(1)}" class="frap">Schiphol</text></g>
+      ${rw}<text x="${(sx + 10).toFixed(1)}" y="${(sy - 4).toFixed(1)}" class="frap">Schiphol</text></g>
       ${ring(10, true)}${Z !== R ? ring(Z, true) : ''}${ring(R, false)}
       <text x="0" y="-103" class="frn">N</text><text x="-70" y="-30" class="frk">zee</text>
       <g class="frhome"><circle r="3.2" fill="#ffc857"/><circle r="7" fill="none" stroke="rgba(255,200,87,.5)"/></g>`;
@@ -1058,7 +1058,7 @@ export const PAGE_STYLE = `
 .fbig { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:block; }
 .fsil { position:absolute; inset:0; display:grid; place-items:center; color:rgba(255,255,255,.25); } .fsil svg { width:42%; height:42%; transform: rotate(45deg); }
 .fcap { position:absolute; left:0; right:0; bottom:0; display:flex; justify-content:space-between; align-items:flex-end; gap:8px; padding:26px 14px 11px; background: linear-gradient(transparent, rgba(8,10,13,.8)); font-size:12px; } .fcap b { font-size:14px; font-weight:600; } .fcap span { opacity:.7; }
-.frw1 { stroke:rgba(255,255,255,.85); stroke-width:2.2; stroke-linecap:round; } .frx { stroke:rgba(255,200,87,.35); stroke-width:.7; stroke-dasharray:3 2.5; }
+.frw1 { stroke:rgba(255,255,255,.85); stroke-width:1.8; stroke-linecap:round; } .frx { stroke:rgba(255,200,87,.35); stroke-width:.7; stroke-dasharray:3 2.5; }
 .frap { fill:rgba(255,255,255,.65); font-size:6.5px; font-weight:600; }
 .finfo { display:flex; flex-direction:column; gap:10px; min-width:0; }
 .fhd { display:flex; align-items:center; gap:10px; } .fal1 { width:6px; height:38px; border-radius:3px; flex:none; }
