@@ -763,6 +763,14 @@ class LightsPage extends Page {
 const FT = 0.3048, KT = 1.852;
 export function flightLog() { try { return JSON.parse(localStorage.getItem('huis3d-flights') || '{}'); } catch (e) { return {}; } }
 // Elke vlucht één keer per dag vastleggen (draait mee op de achtergrond, ook als de tab dicht is)
+// leesbare toestelnaam: 'Airbus A320-251N' -> 'Airbus A320neo', 'Boeing 777-3DZ(ER)' -> 'Boeing 777-300ER'
+export function planeName(f) {
+  let m = String((f && (f.aircraft_model || f.aircraft_code)) || '').trim();
+  let r = m.match(/^(Airbus A3\d\d)-\d{2,3}(N)?/); if (r) return r[1] + (r[2] ? 'neo' : '');
+  r = m.match(/^(Boeing 7\d7)-(\d)[0-9A-Z]{2}(\(ER\)|ER)?/); if (r) return `${r[1]}-${r[2]}00${r[3] ? 'ER' : ''}`;
+  r = m.match(/^(Boeing 737 MAX \d+)/); if (r) return r[1];
+  return m.replace(/STD$|LR$/, '');
+}
 // schuine afstand huis -> vliegtuig (km): bepaalt of je hem kunt horen
 export function slantKm(f) { return f && f.distance != null ? Math.hypot(f.distance, (f.altitude || 0) * FT / 1000) : null; }
 const logSlant = (e) => e.s != null ? e.s : (e.d != null && e.d < 99 ? Math.hypot(e.d, (e.h || 0) / 1000) : 99);
@@ -797,8 +805,8 @@ class FlightsPage extends Page {
       <div class="grid g4">
         ${this.panel('s2 fnow', `${ico('plane')} Nu boven ons`, `<div class="fnw"><div class="fstage"></div><div class="finfo"></div></div>`, '<span class="fsrc"></span>')}
         ${this.panel('s2 fradar', `${ico('gauge')} Radar`, `<div class="frw"><svg class="frs" viewBox="-110 -110 220 220"><defs><clipPath id="frc"><circle r="100"/></clipPath><radialGradient id="frbg"><stop offset="0" stop-color="#1d3a2c" stop-opacity=".25"/><stop offset="1" stop-color="#0c1512" stop-opacity=".1"/></radialGradient></defs><g class="frmap"></g><g class="frsw" clip-path="url(#frc)"></g><g class="frdyn"></g></svg><div class="flist"></div></div>`, '<div class="seg frf"><button data-f="1" class="on">Hoorbaar</button><button data-f="0">Alles</button></div>')}
-        ${this.tile('cnt', 'plane', 'Hoorbaar nu', '#7fc0ff')}
-        ${this.tile('today', 'chart', 'Vandaag gehoord', '#ffc857')}
+        ${this.tile('cnt', 'plane', 'Nu boven huis', '#7fc0ff')}
+        ${this.tile('today', 'chart', 'Vandaag overgekomen', '#ffc857')}
         ${this.tile('low', 'down', 'Laagste vandaag', '#6fdc9a')}
         ${this.tile('busy', 'sun', 'Drukste uur vandaag', '#ff9f5a')}
         ${this.panel('s2 ftop', `${ico('chart')} Vaakst overgekomen`, '<div class="ftl"></div>', '<div class="seg frng"><button data-r="1">24 u</button><button data-r="7" class="on">7 d</button><button data-r="30">30 d</button></div>')}
@@ -839,8 +847,7 @@ class FlightsPage extends Page {
           <div><span>Snelheid</span><b>${sp != null ? nf(sp, 0) + ' km/u' : '—'}</b><small>${f.heading != null ? 'koers ' + dirName(f.heading) : ''}</small></div>
           <div><span>Afstand</span><b>${f.distance != null ? nf(f.distance, 1) + ' km' : '—'}</b><small>${f.closest_distance != null ? 'dichtstbij ' + nf(f.closest_distance, 1) : ''}</small></div>
           <div><span>Toestel</span><b>${esc(f.aircraft_code || '—')}</b><small>${esc(f.aircraft_registration || '')}</small></div>
-        </div>
-        <div class="fmodel">${esc(f.aircraft_model || '')}</div>`;
+        </div>`;
     }
     this.radar(fl, f);
     // tegels
@@ -865,10 +872,10 @@ class FlightsPage extends Page {
     if (key === this._stageKey) return;
     this._stageKey = key;
     if (!f) { el.innerHTML = `<div class="fpic"><div class="fsil">${ico('plane')}</div></div>`; return; }
-    const cap = `<div class="fcap"><b>${esc(f.aircraft_model || f.aircraft_code || '')}</b><span>${esc(f.aircraft_registration || '')}</span></div>`;
+    const cap = `<div class="fcap"><div class="fty1">${esc(planeName(f) || 'Onbekend toestel')}</div><div class="sec">${esc([f.aircraft_model !== planeName(f) ? f.aircraft_model : '', f.aircraft_registration, f.airline_short].filter(Boolean).join(' · '))}</div></div>`;
     el.innerHTML = photo
-      ? `<div class="fpic"><div class="fsil" style="color:${airlineColor(f)}">${ico('plane')}</div><img class="fbig" src="${esc(photo)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()"></div>${cap}`
-      : `<div class="fpic"><div class="fsil" style="color:${airlineColor(f)}">${ico('plane')}</div></div>${cap}`;
+      ? `${cap}<div class="fpic has"><img class="fbig" src="${esc(photo)}" alt="" referrerpolicy="no-referrer" onerror="this.parentNode.classList.remove('has');this.remove()"><div class="fsil" style="color:${airlineColor(f)}">${ico('plane')}</div></div>`
+      : `${cap}<div class="fpic"><div class="fsil" style="color:${airlineColor(f)}">${ico('plane')}</div></div>`;
   }
   // kaart: wortelschaal, zodat Egmond groot is en Schiphol er nog net onder past
   proj() {
@@ -895,7 +902,6 @@ class FlightsPage extends Page {
     let rw = '', ap = '';
     for (const [a1, o1, a2, o2, ext] of RWY) {
       const p1 = sp(a1, o1), p2 = sp(a2, o2);
-      if (ext) { const pts = [p1]; for (let d = 0.06; d <= 0.36; d += 0.03) pts.push(m(a1 + d, o1 + (o1 - o2) / (a1 - a2) * d)); ap += `<polyline class="frx" points="${pts.map(f1).join(' ')}"/>`; }
       rw += `<line class="frw1" x1="${p1[0].toFixed(1)}" y1="${p1[1].toFixed(1)}" x2="${p2[0].toFixed(1)}" y2="${p2[1].toFixed(1)}"/>`;
     }
     s += `${ap}<circle cx="${C[0].toFixed(1)}" cy="${C[1].toFixed(1)}" r="${(5.2 * z).toFixed(1)}" fill="rgba(255,255,255,.07)"/>${rw}<text x="${(C[0] + 10).toFixed(1)}" y="${(C[1] - 3).toFixed(1)}" class="frap">Schiphol</text></g>`;
@@ -932,7 +938,7 @@ class FlightsPage extends Page {
     const air = fl.filter((f) => !f.on_ground && (!this.only || this.hears(f))).sort((a, b) => slantKm(a) - slantKm(b));
     this.el.querySelector('.flist').innerHTML = air.length ? air.slice(0, 8).map((f) => `
       <button data-id="${esc(f.id)}" class="${cur && f.id === cur.id ? 'on' : ''}"><i style="background:${airlineColor(f)}"></i><b>${esc(f.flight_number || f.callsign || '—')}${this.hears(f) ? ' <em>hoorbaar</em>' : ''}</b>
-      <span>${esc(f.airport_origin_code_iata || '?')} → ${esc(f.airport_destination_code_iata || '?')}</span><small>${f.altitude != null ? nf(f.altitude * FT, 0) + ' m hoog' : ''} · ${nf(f.distance || 0, 1)} km</small></button>`).join('')
+      <span>${esc(f.airport_origin_code_iata || '?')} → ${esc(f.airport_destination_code_iata || '?')}</span><small>${f.altitude != null ? nf(f.altitude * FT, 0) + ' m hoog' : ''} · ${nf(f.distance || 0, 1)} km</small>${planeName(f) ? `<small class="fty">${esc(planeName(f))}</small>` : ''}</button>`).join('')
       : `<div class="empty">${this.only ? 'Nu niets hoorbaar boven het huis.' : 'Geen vliegtuigen'}</div>`;
   }
   updTop() {
@@ -1090,10 +1096,10 @@ export const PAGE_STYLE = `
 
 .fnow .pt, .fradar .pt { margin-bottom:4px; } .fsrc { font-size:11px; opacity:.55; }
 .fnw { display:grid; grid-template-columns: 1.1fr 1fr; gap:12px; align-items:start; }
-.fstage { position:relative; display:flex; flex-direction:column; gap:6px; cursor:pointer; } .fpic { position:relative; aspect-ratio: 3 / 2; border-radius:12px; overflow:hidden; background: rgba(255,255,255,.04); }
-.fbig { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; display:block; }
+.fstage { position:relative; display:flex; flex-direction:column; gap:10px; cursor:pointer; } .fpic { position:relative; aspect-ratio: 3 / 2; border-radius:12px; overflow:hidden; background: rgba(255,255,255,.04); } .fpic.has { aspect-ratio:auto; background:none; } .fpic.has .fsil { display:none; }
+.fbig { width:100%; height:auto; max-height:260px; object-fit:contain; object-position:left top; display:block; border-radius:12px; }
 .fsil { position:absolute; inset:0; display:grid; place-items:center; color:rgba(255,255,255,.25); } .fsil svg { width:42%; height:42%; transform: rotate(45deg); }
-.fcap { display:flex; justify-content:space-between; align-items:baseline; gap:8px; padding:0 2px; font-size:12px; } .fcap b { font-size:14px; font-weight:600; } .fcap span { opacity:.7; }
+.fcap { display:flex; flex-direction:column; gap:2px; padding:0 2px; } .fty1 { font-size:22px; font-weight:650; letter-spacing:.01em; line-height:1.15; } .fcap .sec { font-size:12px; opacity:.6; } .fcap b { font-size:14px; font-weight:600; } .fcap span { opacity:.7; }
 .frw1 { stroke:rgba(255,255,255,.85); stroke-width:1.5; stroke-linecap:round; } .frx { fill:none; stroke:rgba(255,200,87,.35); stroke-width:.7; stroke-dasharray:3 2.5; }
 .frap { fill:rgba(255,255,255,.65); font-size:6.5px; font-weight:600; } .frt { fill:rgba(255,255,255,.5); font-size:5px; } .frt.big { font-size:6px; fill:rgba(255,255,255,.62); } .frt.home { fill:#ffc857; font-size:6px; font-weight:600; } .frk.mid { text-anchor:middle; fill:rgba(255,200,87,.7); } .flist em { font-style:normal; font-size:10px; font-weight:500; color:#ffc857; margin-left:4px; }
 .finfo { display:flex; flex-direction:column; gap:10px; min-width:0; }
@@ -1109,9 +1115,9 @@ export const PAGE_STYLE = `
 .frs { width:100%; max-height:500px; display:block; overflow:visible; } .frs text { font-family:inherit; } .frn { fill:rgba(255,255,255,.6); font-size:8px; text-anchor:middle; font-weight:600; } .frk { fill:rgba(255,255,255,.4); font-size:6.5px; }
 .frl { fill:#fff; font-size:7.5px; font-weight:600; paint-order:stroke; stroke:rgba(10,12,15,.8); stroke-width:2px; } .frp { cursor:pointer; transition: transform 1s linear; }
 .flist { display:flex; flex-direction:column; gap:4px; max-height:300px; overflow:auto; scrollbar-width:none; }
-.flist button { all:unset; cursor:pointer; display:grid; grid-template-columns: 6px auto 1fr; grid-template-rows:auto auto; column-gap:8px; padding:7px 9px; border-radius:10px; background: rgba(255,255,255,.04); transition: background .2s; }
+.flist button { all:unset; cursor:pointer; display:grid; grid-template-columns: 6px auto 1fr; grid-template-rows:auto auto auto; column-gap:8px; padding:7px 9px; border-radius:10px; background: rgba(255,255,255,.04); transition: background .2s; }
 .flist button:hover { background: rgba(255,255,255,.09); } .flist button.on { background: rgba(255,255,255,.12); box-shadow: 0 0 0 1px rgba(255,255,255,.2); }
-.flist i { grid-row: span 2; width:6px; border-radius:3px; } .flist b { font-size:13px; } .flist span { font-size:12px; opacity:.75; text-align:right; } .flist small { grid-column: 2 / 4; font-size:11px; opacity:.55; }
+.flist small.fty { opacity:.85; color:#cfe3ff; } .flist i { grid-row: span 3; width:6px; border-radius:3px; } .flist b { font-size:13px; } .flist span { font-size:12px; opacity:.75; text-align:right; } .flist small { grid-column: 2 / 4; font-size:11px; opacity:.55; }
 .ftt td { vertical-align:middle; } .ftt td:first-child { display:flex; align-items:center; gap:7px; } .ftt td:first-child small { opacity:.55; font-size:11px; } .ftt i { width:4px !important; height:22px !important; border-radius:2px; margin:0 !important; }
 .fk { display:inline-block; width:50px; height:4px; border-radius:2px; background: rgba(255,255,255,.1); margin-right:7px; vertical-align:middle; overflow:hidden; } .fk i { display:block; height:100% !important; width:0; background:#ffc857 !important; border-radius:2px; }
 .apr { display:flex; justify-content:space-between; font-size:12.5px; margin-top:8px; } .apr span { opacity:.75; } .apr b { font-variant-numeric: tabular-nums; }
