@@ -217,7 +217,9 @@ class Huis3dCard extends HTMLElement {
 
   _personIds(cd) {
     if (cd.persons !== 'auto') return [].concat(cd.persons);
-    return Object.keys(this._hass?.states || {}).filter((k) => k.startsWith('person.')).sort();
+    const S = this._hass?.states || {};
+    // alleen echte personen: met een tracker en een bekende status
+    return Object.keys(S).filter((k) => k.startsWith('person.') && !['unknown', 'unavailable'].includes(S[k].state) && (S[k].attributes.device_trackers || []).length).sort();
   }
 
   set hass(hass) {
