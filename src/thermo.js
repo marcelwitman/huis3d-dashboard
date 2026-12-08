@@ -38,7 +38,7 @@ const arcPath = (d0, d1, r = R) => { const [x0, y0] = pt(d0, r), [x1, y1] = pt(d
 
 export function thermoHTML(cd, idx, zoneIdx) {
   const zones = thermoZones(cd);
-  const ticks = Array.from({ length: 55 }, (_, i) => { const d = A0 + (i * 270) / 54, [x0, y0] = pt(d, R + 11), [x1, y1] = pt(d, R + (i % 6 === 0 ? 17 : 14)); return `<line x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}"/>`; }).join('');
+  const ticks = Array.from({ length: 10 }, (_, i) => { const d = A0 + (i * 270) / 9, [x0, y0] = pt(d, R + 11), [x1, y1] = pt(d, R + 15); return `<line x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}"/>`; }).join('');
   return `
   <div class="glass card thermo" data-idx="${idx}">
     <div class="thh"><span class="thn">${esc(cd.name || 'Thermostaat')}</span><button class="thpw" title="Verwarming aan of uit">${si('power')}</button></div>
@@ -51,7 +51,7 @@ export function thermoHTML(cd, idx, zoneIdx) {
         </defs>
         <g class="tks">${ticks}</g>
         <path class="trk" d="${arcPath(A0, A1)}"/>
-        <path class="val" d="${arcPath(A0, A1)}" pathLength="100" stroke="url(#thg)" filter="url(#thglow)"/>
+        <path class="val" d="${arcPath(A0, A1)}" pathLength="100"/>
         <circle class="cur" r="3.2"/>
         <circle class="knob" r="10"/>
         <path class="hit" d="${arcPath(A0, A1)}"/>

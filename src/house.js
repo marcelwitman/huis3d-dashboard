@@ -128,7 +128,7 @@ export function buildHouse() {
   box(5.88, 0.12, 4.27, 2.94, 0.0, 2.13, mat.slab, G, false); box(2.2, 0.12, 5.33, 4.78, 0.0, 6.93, mat.slab, G, false);
   wall(0, 0, 5.88, 0, EAVE, mat.brick, G); const wBack = wall(0, D, 3.68, D, EAVE, mat.brick, G); const wEast = wall(0, 0, 0, D, EAVE, mat.brick, G); wall(5.88, 0, 5.88, D, EAVE, mat.brick2, G);
   // uitbouw (keuken + badkamer) met lessenaarsdak
-  const uEast = wall(3.68, D, 3.68, 9.6, 2.5, mat.render, G); wall(5.88, D, 5.88, 9.6, 3.2, mat.brick2, G); const uBack = wall(3.68, 9.6, 5.88, 9.6, 2.5, mat.render, G);
+  const uEast = wall(3.68, D, 3.68, 9.6, 2.5, mat.render, G); wall(5.88, D, 5.88, 9.6, 3.2, mat.brick2, G); const uBack = wall(3.68, 9.6, 5.63, 9.6, 2.5, mat.render, G); // stopt tegen de zijgevel (geen overlap = geen geflikker)
   const uRoof = box(2.7, 0.12, 5.6, 4.7, 2.88, 6.93, mat.tile, G); uRoof.rotation.z = 0.29; const uGutter = box(0.12, 0.12, 5.6, 3.42, 2.48, 6.93, mat.frame, G, false);
   // schuurtje
   box(2.2, 2.3, 1.73, 2.4, 1.15, 8.73, M(0xa8a398, { roughness: 1 }), G); box(2.36, 0.1, 1.9, 2.4, 2.35, 8.73, M(0x3a332e), G);
