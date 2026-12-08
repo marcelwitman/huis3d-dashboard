@@ -4,7 +4,7 @@ import { sunPos, clearSkyPower, daySeries, energy } from './solar.js';
 import { thermoHTML, bindThermo, updThermo, climateHTML, bindClimate, updClimate, chipHTML, chipVisible, si } from './thermo.js';
 import { makePage, PAGE_STYLE, ico, wx, windInfo, WX_NL as WXN, BFT, dirName, sunTimes } from './pages.js';
 
-const VERSION = '4.3.1';
+const VERSION = '4.3.2';
 
 // Eenvoudige lijn-iconen (fallback als ha-icon niet beschikbaar is of geen mdi: is opgegeven)
 const ICONS = {

@@ -63,7 +63,7 @@ export function buildHouse() {
   const D = 4.27, EAVE = 3.2, RID = 6.6;
   const mat = {
     brick: M(0xffffff, { map: brickTex(0x9a5236, 3, 2.2) }), brick2: M(0xffffff, { map: brickTex(0x86452d, 2, 2.2) }), // baksteenrood
-    render: M(0xe8e6e1), yellow: M(0xd9a53a, { roughness: 0.7 }), roof: M(0xffffff, { roughness: 0.92 }), frame: M(0xf4f3ef), pave: M(0x6d6259), road: M(0x2b2d31, { roughness: 0.95 }),
+    render: M(0xe8e6e1), yellow: M(0xf2e2a8, { roughness: 0.7 }), roof: M(0xffffff, { roughness: 0.92 }), frame: M(0xf4f3ef), pave: M(0x6d6259), road: M(0x2b2d31, { roughness: 0.95 }),
     tilesG: M(0x45484c, { roughness: 0.95 }), wood: M(0x7a5638), slab: M(0x3a3530), tile: M(0xffffff, { roughness: 0.9 }),
     panel: new THREE.MeshStandardMaterial({ color: 0x0f1422, roughness: 0.28, metalness: 0.55, emissive: 0x3b82f6, emissiveIntensity: 0 }),
   };
