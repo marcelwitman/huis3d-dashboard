@@ -1,6 +1,6 @@
 // Extra dashboards naast het 3D-huis: Energie, Weer en Zee, in dezelfde glazen stijl.
 import { sunPos, daySeries, energy } from './solar.js';
-import { PlaneView, airlineColor } from './plane.js';
+import { airlineColor } from './plane.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const nf = (v, d) => Number(v).toLocaleString('nl-NL', { maximumFractionDigits: d, minimumFractionDigits: d });
@@ -790,7 +790,7 @@ class FlightsPage extends Page {
     this.el.innerHTML = this.head(c.name || 'Vliegtuigen', '') + `
       <div class="grid g4">
         ${this.panel('s2 fnow', `${ico('plane')} Nu boven ons`, `<div class="fnw"><div class="fstage"></div><div class="finfo"></div></div>`, '<span class="fsrc"></span>')}
-        ${this.panel('s2 fradar', `${ico('gauge')} Radar · ${nf((c.radius_km || 25), 0)} km`, `<div class="frw"><svg class="frs" viewBox="-110 -110 220 220"></svg><div class="flist"></div></div>`)}
+        ${this.panel('s2 fradar', `${ico('gauge')} Radar · ${nf((c.radar_km || 40), 0)} km`, `<div class="frw"><svg class="frs" viewBox="-110 -110 220 220"></svg><div class="flist"></div></div>`)}
         ${this.tile('cnt', 'plane', 'In de buurt nu', '#7fc0ff')}
         ${this.tile('today', 'chart', 'Vandaag overgekomen', '#ffc857')}
         ${this.tile('low', 'down', 'Laagste vandaag', '#6fdc9a')}
@@ -800,15 +800,12 @@ class FlightsPage extends Page {
         ${this.panel('s1 fams', `${ico('wind')} Schiphol`, '<div class="fap"></div>')}
       </div>
       <div class="lhint">Data: Flightradar24 · ${nf(c.radius_km || 25, 0)} km rond het huis · de lijst groeit vanzelf zolang het dashboard aanstaat</div>`;
-    this.pv = null;
-    try { this.pv = new PlaneView(this.el.querySelector('.fstage')); } catch (e) { this.el.querySelector('.fstage').innerHTML = '<div class="empty">3D niet beschikbaar</div>'; }
     this.el.querySelectorAll('.frng button').forEach((b) => b.addEventListener('click', () => { this.range = +b.dataset.r; this.el.querySelectorAll('.frng button').forEach((x) => x.classList.toggle('on', x === b)); this.updTop(); }));
     this.el.querySelector('.flist').addEventListener('click', (e) => { const r = e.target.closest('[data-id]'); if (r) { this.sel = r.dataset.id === this.sel ? null : r.dataset.id; this.update(); } });
     this.el.querySelector('.frs').addEventListener('click', (e) => { const r = e.target.closest('[data-id]'); if (r) { this.sel = r.dataset.id; this.update(); } });
     this.el.querySelector('.fstage').addEventListener('click', () => this.card._moreInfo(this.ent()));
     this.updTop();
   }
-  destroy() { super.destroy(); this.pv?.dispose(); }
   cur(fl) {
     if (this.sel) { const s = fl.find((f) => f.id === this.sel); if (s) return s; this.sel = null; }
     return fl.filter((f) => !f.on_ground).sort((a, b) => a.distance - b.distance)[0] || null;
@@ -819,14 +816,13 @@ class FlightsPage extends Page {
     if (!st) { this.el.querySelector('.finfo').innerHTML = `<div class="empty">Sensor <code>${esc(this.ent())}</code> niet gevonden. Installeer de Flightradar24-integratie.</div>`; return; }
     const fl = this.flights(), air = fl.filter((f) => !f.on_ground), f = this.cur(fl);
     this.el.querySelector('.ph .sub').textContent = air.length ? `${air.length} ${air.length === 1 ? 'vliegtuig' : 'vliegtuigen'} binnen ${nf(this.cfg.radius_km || 25, 0)} km` : 'Even geen vliegtuigen in de buurt';
-    this.pv?.setFlight(f);
+    this.stage(f);
     this.el.querySelector('.fsrc').textContent = f ? (this.sel ? 'gekozen' : 'dichtstbij') : '';
     const box = this.el.querySelector('.finfo');
     if (!f) box.innerHTML = '<div class="empty">Er vliegt nu niets binnen de straal. Zodra er een vliegtuig in de buurt is, verschijnt het hier.</div>';
     else {
       const col = airlineColor(f), alt = f.altitude != null ? Math.round(f.altitude * FT) : null, vs = f.vertical_speed || 0;
       const sp = f.ground_speed != null ? Math.round(f.ground_speed * KT) : null;
-      const photo = f.aircraft_photo_medium || f.aircraft_photo_small;
       box.innerHTML = `
         <div class="fhd"><span class="fal1" style="background:${col}"></span><div><div class="fcs">${esc(f.flight_number || f.callsign || '—')}</div><div class="sec">${esc(f.airline_short || f.airline || '')}${f.callsign && f.flight_number ? ' · ' + esc(f.callsign) : ''}</div></div></div>
         <div class="froute"><div><b>${esc(f.airport_origin_code_iata || '—')}</b><small>${esc(f.airport_origin_city || '')}</small></div><div class="fline">${ico('plane')}</div><div><b>${esc(f.airport_destination_code_iata || '—')}</b><small>${esc(f.airport_destination_city || '')}</small></div></div>
@@ -836,8 +832,7 @@ class FlightsPage extends Page {
           <div><span>Afstand</span><b>${f.distance != null ? nf(f.distance, 1) + ' km' : '—'}</b><small>${f.closest_distance != null ? 'dichtstbij ' + nf(f.closest_distance, 1) : ''}</small></div>
           <div><span>Toestel</span><b>${esc(f.aircraft_code || '—')}</b><small>${esc(f.aircraft_registration || '')}</small></div>
         </div>
-        <div class="fmodel">${esc(f.aircraft_model || '')}</div>
-        ${photo ? `<img class="fphoto" src="${esc(photo)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}`;
+        <div class="fmodel">${esc(f.aircraft_model || '')}</div>`;
     }
     this.radar(fl, f);
     // tegels
@@ -853,18 +848,42 @@ class FlightsPage extends Page {
     this.updAirport();
     if (Date.now() - (this._topAt || 0) > 60e3) this.updTop();
   }
+  stage(f) {
+    const el = this.el.querySelector('.fstage');
+    const photo = f && (f.aircraft_photo_large || f.aircraft_photo_medium || f.aircraft_photo_small);
+    const key = f ? f.id + '|' + (photo || '') : '';
+    if (key === this._stageKey) return;
+    this._stageKey = key;
+    if (!f) { el.innerHTML = `<div class="fsil">${ico('plane')}</div>`; return; }
+    const cap = `<div class="fcap"><b>${esc(f.aircraft_model || f.aircraft_code || '')}</b><span>${esc(f.aircraft_registration || '')}</span></div>`;
+    el.innerHTML = photo
+      ? `<div class="fsil" style="color:${airlineColor(f)}">${ico('plane')}</div><img class="fbig" src="${esc(photo)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">${cap}`
+      : `<div class="fsil" style="color:${airlineColor(f)}">${ico('plane')}</div>${cap}`;
+  }
   radar(fl, cur) {
-    const R = this.cfg.radius_km || 25, sc = 100 / R, svg = this.el.querySelector('.frs');
+    const R = this.cfg.radar_km || 40, Z = this.cfg.radius_km || 25, sc = 100 / R, svg = this.el.querySelector('.frs');
     const home = this.hass.config || {}, lat0 = home.latitude ?? 52.62, lon0 = home.longitude ?? 4.63;
     const xy = (f) => [(f.longitude - lon0) * 111.32 * Math.cos((lat0 * Math.PI) / 180) * sc, -(f.latitude - lat0) * 110.57 * sc];
-    // kustlijn bij Egmond loopt ongeveer noord-zuid net ten westen van het huis
-    const coast = -0.35 * sc;
+    const P = (a, b) => xy({ latitude: a, longitude: b }).map((v) => v.toFixed(1)).join(',');
+    // kustlijn Den Helder - Noordwijk (benadering); zee ligt west ervan
+    const coast = [[53.2, 4.80], [52.96, 4.72], [52.77, 4.655], [52.62, 4.622], [52.46, 4.565], [52.37, 4.52], [52.24, 4.43], [51.9, 4.15]];
+    const sea = `${coast.map((c) => P(...c)).join(' ')} -400,400 -400,-400`;
+    // banen van Schiphol (drempels, benadering) + verlengde naderingslijnen naar het noorden
+    const RWY = [['Polderbaan', 52.3629, 4.7119, 52.3286, 4.7089, true], ['Zwanenburgbaan', 52.3313, 4.7400, 52.2905, 4.7373, true], ['Aalsmeerbaan', 52.3211, 4.7802, 52.2907, 4.7778], ['Kaagbaan', 52.2880, 4.7342, 52.3043, 4.7777], ['Buitenveldertbaan', 52.3166, 4.7463, 52.3184, 4.7972], ['Oostbaan', 52.3001, 4.7832, 52.3135, 4.8028]];
+    let rw = '';
+    for (const [, a1, o1, a2, o2, ext] of RWY) {
+      if (ext) { const dl = a1 - a2, dn = o1 - o2, k = 0.3 / Math.hypot(dl, dn); rw += `<line class="frx" x1="${P(a1, o1).split(',')[0]}" y1="${P(a1, o1).split(',')[1]}" x2="${P(a1 + dl * k, o1 + dn * k).split(',')[0]}" y2="${P(a1 + dl * k, o1 + dn * k).split(',')[1]}"/>`; }
+      const [x1, y1] = P(a1, o1).split(','), [x2, y2] = P(a2, o2).split(',');
+      rw += `<line class="frw1" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
+    }
+    const [sx, sy] = xy({ latitude: 52.3086, longitude: 4.7639 });
+    const ring = (km, lab) => { const r = km * sc; return `<circle r="${r.toFixed(1)}" fill="none" stroke="rgba(255,255,255,${km === R ? 0.25 : 0.1})"${km === Z && km !== R ? ' stroke-dasharray="3 3"' : ''}/>${lab ? `<text x="${(r * 0.7071 + 2).toFixed(1)}" y="${(-r * 0.7071).toFixed(1)}" class="frk">${nf(km, 0)} km</text>` : ''}`; };
     let s = `<defs><clipPath id="frc"><circle r="100"/></clipPath></defs>
-      <g clip-path="url(#frc)"><rect x="-110" y="-110" width="${110 + coast}" height="220" fill="rgba(70,140,220,.13)"/><rect x="${coast}" y="-110" width="${110 - coast}" height="220" fill="rgba(255,255,255,.02)"/>
-      <line x1="${coast}" y1="-110" x2="${coast + 3}" y2="110" stroke="rgba(120,180,255,.35)" stroke-dasharray="2 3"/></g>
-      ${[1 / 3, 2 / 3, 1].map((k) => `<circle r="${100 * k}" fill="none" stroke="rgba(255,255,255,${k === 1 ? 0.25 : 0.1})"/>`).join('')}
-      <text x="0" y="-103" class="frn">N</text><text x="${-100 * (2 / 3) + 4}" y="-4" class="frk">zee</text>
-      <text x="${100 / 3 + 2}" y="-2" class="frk">${nf(R / 3, 0)} km</text>
+      <g clip-path="url(#frc)"><rect x="-110" y="-110" width="220" height="220" fill="rgba(255,255,255,.02)"/><polygon points="${sea}" fill="rgba(70,140,220,.13)"/>
+      <polyline points="${coast.map((c) => P(...c)).join(' ')}" fill="none" stroke="rgba(120,180,255,.35)" stroke-dasharray="2 3"/>
+      ${rw}<text x="${(sx + 9).toFixed(1)}" y="${(sy + 2).toFixed(1)}" class="frap">Schiphol</text></g>
+      ${ring(10, true)}${Z !== R ? ring(Z, true) : ''}${ring(R, false)}
+      <text x="0" y="-103" class="frn">N</text><text x="-70" y="-30" class="frk">zee</text>
       <g class="frhome"><circle r="3.2" fill="#ffc857"/><circle r="7" fill="none" stroke="rgba(255,200,87,.5)"/></g>`;
     for (const f of fl) {
       const [x, y] = xy(f); if (Math.hypot(x, y) > 104) continue;
@@ -1036,7 +1055,11 @@ export const PAGE_STYLE = `
 .fnow .pt, .fradar .pt { margin-bottom:4px; } .fsrc { font-size:11px; opacity:.55; }
 .fnw { display:grid; grid-template-columns: 1.15fr 1fr; gap:12px; align-items:stretch; min-height:300px; }
 .fstage { position:relative; min-height:260px; border-radius:14px; overflow:hidden; background: radial-gradient(90% 80% at 50% 40%, rgba(255,255,255,.06), transparent 70%); cursor:pointer; }
-.fstage canvas { position:absolute; inset:0; display:block; }
+.fbig { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:block; }
+.fsil { position:absolute; inset:0; display:grid; place-items:center; color:rgba(255,255,255,.25); } .fsil svg { width:42%; height:42%; transform: rotate(45deg); }
+.fcap { position:absolute; left:0; right:0; bottom:0; display:flex; justify-content:space-between; align-items:flex-end; gap:8px; padding:26px 14px 11px; background: linear-gradient(transparent, rgba(8,10,13,.8)); font-size:12px; } .fcap b { font-size:14px; font-weight:600; } .fcap span { opacity:.7; }
+.frw1 { stroke:rgba(255,255,255,.85); stroke-width:2.2; stroke-linecap:round; } .frx { stroke:rgba(255,200,87,.35); stroke-width:.7; stroke-dasharray:3 2.5; }
+.frap { fill:rgba(255,255,255,.65); font-size:6.5px; font-weight:600; }
 .finfo { display:flex; flex-direction:column; gap:10px; min-width:0; }
 .fhd { display:flex; align-items:center; gap:10px; } .fal1 { width:6px; height:38px; border-radius:3px; flex:none; }
 .fcs { font-size:24px; font-weight:650; letter-spacing:.01em; }
