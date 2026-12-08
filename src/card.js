@@ -509,7 +509,7 @@ class Huis3dCard extends HTMLElement {
         if (pi >= 0) this._goPage(pi); else if (cd.entity) this._moreInfo(cd.entity);
       });
     });
-    root.querySelectorAll('.card:not(.people):not(.wsum):not(.thermo):not(.clim)').forEach((el) => {
+    root.querySelectorAll('.card:not(.people):not(.wsum):not(.thermo):not(.clim):not(.fover)').forEach((el) => {
       const cd = s.cards[+el.dataset.idx];
       const open = () => cd.entity && this._moreInfo(cd.entity);
       el.addEventListener('click', open);
@@ -642,7 +642,7 @@ class Huis3dCard extends HTMLElement {
     root.querySelectorAll('.card.thermo').forEach((el) => updThermo(this, el, s.cards[+el.dataset.idx]));
     root.querySelectorAll('.card.clim').forEach((el) => updClimate(this, el, s.cards[+el.dataset.idx]));
     root.querySelectorAll('.row .chip').forEach((el) => this._updChip(el, s.cards[+el.dataset.idx]));
-    root.querySelectorAll('.card:not(.people):not(.wsum):not(.thermo):not(.clim)').forEach((el) => {
+    root.querySelectorAll('.card:not(.people):not(.wsum):not(.thermo):not(.clim):not(.fover)').forEach((el) => {
       const cd = s.cards[+el.dataset.idx], f = this._fmt(cd);
       el.querySelector('.v').textContent = f.v;
       el.querySelector('.u').textContent = f.u;
