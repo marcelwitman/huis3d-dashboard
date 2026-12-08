@@ -2,7 +2,7 @@
 import { HouseScene } from './scene.js';
 import { sunPos, moonPos, clearSkyPower, daySeries, energy } from './solar.js';
 import { thermoHTML, bindThermo, updThermo, climateHTML, bindClimate, updClimate, chipHTML, chipVisible, si } from './thermo.js';
-import { logFlights, slantKm, planeName, flightLog, logSlant } from './pages.js';
+import { logFlights, slantKm, planeName, flightLog, logSlant, fcPts, extremes, moonPhase, moonName, moonSvg } from './pages.js';
 import { makePage, PAGE_STYLE, ico, wx, windInfo, WX_NL as WXN, BFT, dirName, sunTimes } from './pages.js';
 
 const VERSION = '4.4.0';
@@ -347,8 +347,10 @@ class Huis3dCard extends HTMLElement {
     const rain = (this._fc?.hourly || []).filter((h) => { const tt = Date.parse(h.datetime); return tt > now && tt < now + 12 * 3600e3 && (h.precipitation || 0) >= 0.2; });
     const cfg = this._hass?.config || {}, sun = sunTimes(now, cfg.latitude ?? 52.62, cfg.longitude ?? 4.63);
     const hm = (x) => new Date(x).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+    const mp = moonPhase(now), ill = (1 - Math.cos(2 * Math.PI * mp)) / 2, dFull = ((0.5 - mp + 1) % 1) * 29.530588853;
+    const moonTxt = `<span class="moon">${moonSvg(mp, 7)} ${moonName(mp)} · ${Math.round(ill * 100)}% · volle maan ${new Date(now + dFull * 864e5).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' })}</span>`;
     const sunTxt = now < sun.rise ? `Zon op ${hm(sun.rise)}` : now < sun.set ? `Zon onder ${hm(sun.set)}` : `Zon op morgen ${hm(sun.rise + 864e5)}`;
-    el.querySelector('.wsf').innerHTML = rain.length ? `<span class="rain">${svg('water')} Regen vanaf ${hm(Date.parse(rain[0].datetime))} · ${nf(rain.reduce((x, h) => x + (h.precipitation || 0), 0), 1)} mm</span><span>${sunTxt}</span>` : `<span class="dry">${svg('sun')} Droog komende 12 uur</span><span>${sunTxt}</span>`;
+    el.querySelector('.wsf').innerHTML = rain.length ? `<span class="rain">${svg('water')} Regen vanaf ${hm(Date.parse(rain[0].datetime))} · ${nf(rain.reduce((x, h) => x + (h.precipitation || 0), 0), 1)} mm</span><span>${sunTxt}</span>${moonTxt}` : `<span class="dry">${svg('sun')} Droog komende 12 uur</span><span>${sunTxt}</span>${moonTxt}`;
   }
 
   // ---------- huis laten draaien of stilzetten ----------
@@ -495,6 +497,11 @@ class Huis3dCard extends HTMLElement {
       root.querySelector('.right').insertAdjacentHTML('beforeend', '<div class="glass card fover" tabindex="0" hidden></div>');
       root.querySelector('.card.fover').addEventListener('click', () => this._goPage(fpi));
     }
+    const spi = this._config.pages?.findIndex((p) => p.type === 'sea' && p.tide_forecast) ?? -1;
+    if (spi >= 0 && !s.solar && root.querySelector('.left')) {
+      root.querySelector('.left').insertAdjacentHTML('beforeend', '<div class="glass card ftide" tabindex="0"></div>');
+      root.querySelector('.card.ftide').addEventListener('click', () => this._goPage(spi));
+    }
     root.querySelectorAll('.card.people .pp').forEach((b) => b.addEventListener('click', () => this._moreInfo(b.dataset.e)));
     root.querySelectorAll('.card.wsum').forEach((el) => {
       const go = () => { const i = this._config.pages.findIndex((p) => p.type === 'weather'); if (i >= 0) this._goPage(i); else this._moreInfo(this._wxCfg().weather); };
@@ -509,7 +516,7 @@ class Huis3dCard extends HTMLElement {
         if (pi >= 0) this._goPage(pi); else if (cd.entity) this._moreInfo(cd.entity);
       });
     });
-    root.querySelectorAll('.card:not(.people):not(.wsum):not(.thermo):not(.clim):not(.fover)').forEach((el) => {
+    root.querySelectorAll('.card:not(.people):not(.wsum):not(.thermo):not(.clim):not(.fover):not(.ftide)').forEach((el) => {
       const cd = s.cards[+el.dataset.idx];
       const open = () => cd.entity && this._moreInfo(cd.entity);
       el.addEventListener('click', open);
@@ -602,6 +609,28 @@ class Huis3dCard extends HTMLElement {
     return { v: STATE_NL[raw] || raw, u: '', raw: null };
   }
 
+  _updTide() {
+    const el = this.shadowRoot.querySelector('.card.ftide'); if (!el) return;
+    const c = this._config.pages.find((p) => p.type === 'sea') || {}, now = +this._now(), num = (id) => { const v = Number(this._st(id)?.state); return isNaN(v) ? null : v; };
+    const fc = fcPts(this._st(c.tide_forecast)); if (!fc.length) { el.innerHTML = '<div class="fo-h"><span>' + svg('wave') + ' Eb en vloed</span></div><div class="mrows"><div><span>Geen verwachting</span></div></div>'; return; }
+    const key = `${fc.length}|${fc[0][0]}|${Math.floor(now / 3e5)}`; if (el.dataset.k === key) return; el.dataset.k = key;
+    const cur = num(c.tide_now) ?? fc.reduce((a, p) => (Math.abs(p[0] - now) < Math.abs(a[0] - now) ? p : a))[1];
+    const ahead = fc.find((p) => p[0] >= now + 30 * 6e4), rising = ahead ? ahead[1] > cur : null;
+    const evs = []; for (const [id, hw] of [[c.high_water, true], [c.low_water, false]]) { const st = this._st(id), t = Date.parse(st?.attributes?.Expected_Peak_Time || ''); if (st && !isNaN(t)) evs.push({ t, v: num(id), hw }); }
+    const ext = extremes(fc), nexts = (evs.length ? evs : ext.filter((e) => e.t > now)).sort((a, b) => a.t - b.t).slice(0, 2);
+    const hm = (t) => new Date(t).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+    // grafiekje: 6 uur terug tot 18 uur vooruit
+    const x0 = now - 6 * 3600e3, x1 = now + 18 * 3600e3, pts = fc.filter((p) => p[0] >= x0 - 3600e3 && p[0] <= x1 + 3600e3);
+    const W = 260, H = 64, vs = pts.map((p) => p[1]), lo = Math.min(...vs, cur), hi = Math.max(...vs, cur);
+    const X = (t) => ((t - x0) / (x1 - x0)) * W, Y = (v) => 8 + (1 - (v - lo) / (hi - lo || 1)) * (H - 20);
+    const line = pts.map((p) => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(' ');
+    const marks = ext.filter((e) => e.t > x0 && e.t < x1).map((e) => `<circle cx="${X(e.t).toFixed(1)}" cy="${Y(e.v).toFixed(1)}" r="2.4" fill="${e.hw ? '#ffc857' : '#9fb3c8'}"/><text x="${X(e.t).toFixed(1)}" y="${e.hw ? Y(e.v) - 5 : Y(e.v) + 11}" text-anchor="middle">${hm(e.t)}</text>`).join('');
+    const chart = `<svg viewBox="0 0 ${W} ${H}" class="tsp" preserveAspectRatio="none"><polygon points="0,${H} ${line} ${W},${H}" fill="rgba(100,170,255,.13)"/><polyline points="${line}" fill="none" stroke="#7fb8ff" stroke-width="1.6"/>
+      <line x1="${X(now)}" x2="${X(now)}" y1="0" y2="${H}" stroke="rgba(255,255,255,.35)" stroke-dasharray="2 2"/><circle cx="${X(now)}" cy="${Y(cur).toFixed(1)}" r="3.2" fill="#fff"/>${marks}</svg>`;
+    el.innerHTML = `<div class="fo-h"><span>${svg('wave')} Eb en vloed</span><small>${rising == null ? '' : rising ? 'vloed · opkomend' : 'eb · afgaand'}</small></div>${chart}
+      <div class="mrows"><div><span>Waterstand nu</span><b>${Math.round(cur)} cm NAP</b></div>${nexts.map((e) => `<div><span>${e.hw ? 'Hoogwater' : 'Laagwater'}</span><b>${hm(e.t)}${e.v != null ? ' · ' + Math.round(e.v) + ' cm' : ''}</b></div>`).join('')}</div>`;
+  }
+
   _updFlyover() {
     const el = this.shadowRoot.querySelector('.card.fover'); if (!el) return;
     const pc = this._config.pages.find((p) => p.type === 'flights') || {}, A = pc.audible_km || 5;
@@ -617,8 +646,8 @@ class Huis3dCard extends HTMLElement {
       const hm = (t) => new Date(t).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
       const key = `d|${over.length}|${log.length}|${all.length}|${last?.t}`;
       if (el.dataset.k === key) return; el.dataset.k = key;
-      el.innerHTML = `<div class="fo-h"><span>${svg('plane')} Vliegen vandaag</span><small>${all.filter((x) => !x.on_ground).length} in de buurt</small></div>
-        <div class="fo-d"><div><b>${over.length}</b><small>boven huis</small></div><div><b>${low ? low.h.toLocaleString('nl-NL') + '<small style="display:inline;opacity:.7"> m</small>' : '—'}</b><small>laagste</small></div><div><b>${last ? hm(last.t) : '—'}</b><small>${last ? esc(last.n) : 'laatste'}</small></div></div>`;
+      el.innerHTML = `<div class="fo-h"><span>${svg('plane')} Vliegtuigen vandaag</span><small>${all.filter((x) => !x.on_ground).length} in de buurt</small></div>
+        <div class="mrows"><div><span>Boven het huis</span><b>${over.length} ${over.length === 1 ? 'vlucht' : 'vluchten'}</b></div><div><span>Laagste</span><b>${low ? low.h.toLocaleString('nl-NL') + ' m' : '—'}</b></div><div><span>Laatste</span><b>${last ? hm(last.t) + ' · ' + esc(last.n) : '—'}</b></div></div>`;
       return;
     }
     el.dataset.k = '';
@@ -633,6 +662,7 @@ class Huis3dCard extends HTMLElement {
     if (!this._built || !this._hass) return;
     const c = this._config, root = this.shadowRoot, s = c.slides[this._slide];
     this._updFlyover();
+    this._updTide();
     // kaartjes
     if (s.cards?.some((cd) => cd.persons === 'auto' && root.querySelectorAll('.card.people .pp').length !== this._personIds(cd).length)) this._renderSlide();
     root.querySelectorAll('.card.people').forEach((el) => {
@@ -654,7 +684,7 @@ class Huis3dCard extends HTMLElement {
     root.querySelectorAll('.card.thermo').forEach((el) => updThermo(this, el, s.cards[+el.dataset.idx]));
     root.querySelectorAll('.card.clim').forEach((el) => updClimate(this, el, s.cards[+el.dataset.idx]));
     root.querySelectorAll('.row .chip').forEach((el) => this._updChip(el, s.cards[+el.dataset.idx]));
-    root.querySelectorAll('.card:not(.people):not(.wsum):not(.thermo):not(.clim):not(.fover)').forEach((el) => {
+    root.querySelectorAll('.card:not(.people):not(.wsum):not(.thermo):not(.clim):not(.fover):not(.ftide)').forEach((el) => {
       const cd = s.cards[+el.dataset.idx], f = this._fmt(cd);
       el.querySelector('.v').textContent = f.v;
       el.querySelector('.u').textContent = f.u;
@@ -899,6 +929,9 @@ nav button.active { color:#fff; background: rgba(255,255,255,.12); box-shadow: 0
 .card.people { flex-direction:column; align-items:stretch; gap:8px; cursor:default; }
 .card.people:hover { transform:none; }
 .fo-d { display:grid; grid-template-columns: repeat(3, 1fr); gap:6px; } .fo-d div { display:flex; flex-direction:column; padding:7px 9px; border-radius:11px; background: rgba(255,255,255,.05); min-width:0; } .fo-d b { font-size:15px; font-weight:600; white-space:nowrap; color:#ffd88a; font-variant-numeric: tabular-nums; } .fo-d small { font-size:11px; opacity:.6; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.mrows { display:flex; flex-direction:column; gap:5px; } .mrows div { display:flex; justify-content:space-between; align-items:baseline; gap:10px; font-size:12.5px; } .mrows span { opacity:.6; } .mrows b { font-weight:600; color:#ffd88a; font-variant-numeric: tabular-nums; white-space:nowrap; }
+.card.ftide { flex-direction:column; align-items:stretch; gap:8px; cursor:pointer; } .tsp { width:100%; height:64px; display:block; overflow:visible; } .tsp text { font-size:8.5px; fill:rgba(255,255,255,.6); font-family:inherit; }
+.wsf .moon { opacity:.9; } .wsf .moon svg { width:14px; height:14px; }
 .card.fover { flex-direction:column; align-items:stretch; gap:8px; cursor:pointer; animation: foin .5s ease; } .card.fover[hidden] { display:none; }
 @keyframes foin { from { opacity:0; transform: translateY(8px); } to { opacity:1; transform:none; } }
 .fo-h { display:flex; justify-content:space-between; align-items:center; font-size:12.5px; opacity:.75; } .fo-h span { display:flex; align-items:center; gap:6px; } .fo-h svg { width:15px; height:15px; color:#ffc857; } .fo-h small { opacity:.7; }

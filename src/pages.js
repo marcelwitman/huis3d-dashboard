@@ -142,11 +142,11 @@ export function groupChart(w, h, cats, series, { dec = 0, minLabel = 0 } = {}) {
 // ---------- maan ----------
 const SYN = 29.530588853, NEW0 = Date.UTC(2000, 0, 6, 18, 14);
 export function moonPhase(d) { const p = (((+d - NEW0) / 864e5) % SYN) / SYN; return p < 0 ? p + 1 : p; }
-function moonName(p) {
+export function moonName(p) {
   const i = Math.floor(((p * 8) + 0.5)) % 8;
   return ['Nieuwe maan', 'Wassende sikkel', 'Eerste kwartier', 'Wassende maan', 'Volle maan', 'Afnemende maan', 'Laatste kwartier', 'Afnemende sikkel'][i];
 }
-function moonSvg(p, r = 34) {
+export function moonSvg(p, r = 34) {
   const c = r + 2, k = Math.cos(2 * Math.PI * p), wax = p < 0.5;
   const d = `M${c} ${c - r} A${r} ${r} 0 0 ${wax ? 1 : 0} ${c} ${c + r} A${Math.abs(k) * r} ${r} 0 0 ${wax ? (k > 0 ? 0 : 1) : (k > 0 ? 1 : 0)} ${c} ${c - r}Z`;
   return `<svg viewBox="0 0 ${2 * c} ${2 * c}" class="moon"><defs><radialGradient id="mg" cx=".4" cy=".35" r=".8"><stop offset="0" stop-color="#fbf6e2"/><stop offset="1" stop-color="#d8cfae"/></radialGradient></defs><circle cx="${c}" cy="${c}" r="${r}" fill="#2a3244"/><path d="${d}" fill="url(#mg)"/></svg>`;
@@ -573,7 +573,7 @@ function tideChart(w, h, { x0, x1, fc, astro, past, now, events }) {
   if (now > x0 && now < x1) s += `<line x1="${X(now)}" x2="${X(now)}" y1="${pad.t - 6}" y2="${h - pad.b}" stroke="#e53935" stroke-width="1.5"/><text x="${X(now)}" y="${pad.t - 10}" text-anchor="middle" class="nowt">Nu</text>`;
   return s + '</svg>';
 }
-function extremes(pts) {
+export function extremes(pts) {
   const out = [], W = 90 * 6e4;
   for (let i = 1; i < pts.length - 1; i++) {
     const [t, v] = pts[i]; let mx = true, mn = true;
@@ -583,7 +583,7 @@ function extremes(pts) {
   }
   return out;
 }
-const fcPts = (st) => ((st?.attributes?.Forecast || st?.attributes?.forecast || [])).map((p) => [Date.parse(p.Time ?? p.time ?? p.datetime), Number(p.Value ?? p.value)]).filter((p) => !isNaN(p[0]) && !isNaN(p[1])).sort((a, b) => a[0] - b[0]);
+export const fcPts = (st) => ((st?.attributes?.Forecast || st?.attributes?.forecast || [])).map((p) => [Date.parse(p.Time ?? p.time ?? p.datetime), Number(p.Value ?? p.value)]).filter((p) => !isNaN(p[0]) && !isNaN(p[1])).sort((a, b) => a[0] - b[0]);
 const ytEmbed = (id, full) => `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&mute=1&controls=${full ? 1 : 0}&playsinline=1&rel=0&modestbranding=1&loop=1&playlist=${encodeURIComponent(id)}`;
 
 class SeaPage extends Page {
