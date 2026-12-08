@@ -805,10 +805,10 @@ class FlightsPage extends Page {
       <div class="grid g4">
         ${this.panel('s2 fnow', `${ico('plane')} Nu boven ons`, `<div class="fnw"><div class="fstage"></div><div class="finfo"></div></div>`, '<span class="fsrc"></span>')}
         ${this.panel('s2 fradar', `${ico('gauge')} Radar`, `<div class="frw"><svg class="frs" viewBox="-110 -110 220 220"><defs><clipPath id="frc"><circle r="100"/></clipPath><radialGradient id="frbg"><stop offset="0" stop-color="#1d3a2c" stop-opacity=".25"/><stop offset="1" stop-color="#0c1512" stop-opacity=".1"/></radialGradient></defs><g class="frmap"></g><g class="frsw" clip-path="url(#frc)"></g><g class="frdyn"></g></svg><div class="flist"></div></div>`, '<div class="seg frf"><button data-f="1" class="on">Hoorbaar</button><button data-f="0">Alles</button></div>')}
-        ${this.tile('cnt', 'plane', 'Nu boven huis', '#7fc0ff')}
+        ${this.tile('cnt', 'plane', 'Nu boven huis', '#ffc857')}
         ${this.tile('today', 'chart', 'Vandaag overgekomen', '#ffc857')}
-        ${this.tile('low', 'down', 'Laagste vandaag', '#6fdc9a')}
-        ${this.tile('busy', 'sun', 'Drukste uur vandaag', '#ff9f5a')}
+        ${this.tile('low', 'down', 'Laagste vandaag', '#ffc857')}
+        ${this.tile('busy', 'sun', 'Drukste uur vandaag', '#ffc857')}
         ${this.panel('s2 ftop', `${ico('chart')} Vaakst overgekomen`, '<div class="ftl"></div>', '<div class="seg frng"><button data-r="1">24 u</button><button data-r="7" class="on">7 d</button><button data-r="30">30 d</button></div>')}
         ${this.panel('s1 fair', `${ico('plane')} Maatschappijen`, '<div class="fal"></div>')}
         ${this.panel('s1 fams', `${ico('wind')} Schiphol`, '<div class="fap"></div>')}
@@ -950,12 +950,12 @@ class FlightsPage extends Page {
     const ago = (t) => { const m = Math.round((Date.now() - t) / 6e4); return m < 60 ? `${m} min geleden` : m < 1440 ? `${Math.round(m / 60)} uur geleden` : `${Math.round(m / 1440)} d geleden`; };
     const mx = Math.max(1, ...top.map((b) => b.k));
     this.el.querySelector('.ftl').innerHTML = top.length ? `<table class="nt ftt"><tr><th>Vlucht</th><th>Route</th><th>Toestel</th><th>Keer</th><th>Laatst</th></tr>${top.map((b) => `
-      <tr><td><i style="background:${airlineColor({ airline_icao: b.i })}"></i><b>${esc(b.n)}</b><small>${esc(b.a)}</small></td><td>${esc(b.o || '?')} → ${esc(b.ds || '?')}</td><td>${esc(b.m)}</td>
+      <tr><td><i style="background:#ffc857"></i><b>${esc(b.n)}</b><small>${esc(b.a)}</small></td><td>${esc(b.o || '?')} → ${esc(b.ds || '?')}</td><td>${esc(b.m)}</td>
       <td><span class="fk"><i style="width:${(b.k / mx) * 100}%"></i></span>${b.k}×</td><td>${ago(b.last)}</td></tr>`).join('')}</table>`
       : '<div class="empty">Nog niets overgekomen in deze periode. Het dashboard telt elke vlucht die dicht over het huis komt; na een dag zie je hier de vaste gasten.</div>';
     const al = {}; log.forEach((e) => { const k = e.a || e.i || '?'; (al[k] = al[k] || { k: 0, i: e.i }).k++; });
     const at = Object.entries(al).sort((a, b) => b[1].k - a[1].k).slice(0, 6), am = Math.max(1, ...at.map((x) => x[1].k));
-    this.el.querySelector('.fal').innerHTML = at.length ? `<div class="devs">${at.map(([n, v]) => `<div class="dev"><div class="dn"><span>${esc(n)}</span><b>${v.k}</b></div><div class="db"><i style="width:${(v.k / am) * 100}%;background:${airlineColor({ airline_icao: v.i })}"></i></div></div>`).join('')}</div>` : '<div class="empty">Nog geen data</div>';
+    this.el.querySelector('.fal').innerHTML = at.length ? `<div class="devs">${at.map(([n, v]) => `<div class="dev"><div class="dn"><span>${esc(n)}</span><b>${v.k}</b></div><div class="db"><i style="width:${(v.k / am) * 100}%;background:#ffc857"></i></div></div>`).join('')}</div>` : '<div class="empty">Nog geen data</div>';
   }
   updAirport() {
     const p = this.cfg.airport_prefix || 'sensor.flightradar24_', g = (k) => this.st(p + k), v = (k) => { const s = g(k); return s && !['unknown', 'unavailable'].includes(s.state) ? s.state : null; };
@@ -966,8 +966,8 @@ class FlightsPage extends Page {
     const wd = Number(v('airport_wind_direction')), ws = v('airport_wind_speed');
     // Schiphol: bij zuidwestenwind meestal landen op de Polderbaan (boven Egmond/IJmuiden langs)
     box.innerHTML = `
-      <div class="apr"><span>Aankomsten op tijd</span><b>${ap}%</b></div><div class="db"><i style="width:${ap}%;background:#6fdc9a"></i></div>
-      <div class="apr"><span>Vertrek op tijd</span><b>${dp}%</b></div><div class="db"><i style="width:${dp}%;background:${dp < 50 ? '#ff9f5a' : '#6fdc9a'}"></i></div>
+      <div class="apr"><span>Aankomsten op tijd</span><b>${ap}%</b></div><div class="db"><i style="width:${ap}%;background:#ffc857"></i></div>
+      <div class="apr"><span>Vertrek op tijd</span><b>${dp}%</b></div><div class="db"><i style="width:${dp}%;background:#ffc857"></i></div>
       <div class="apg"><div><span>Gem. vertraging</span><b>${v('departures_delay_average') ?? '—'} min</b></div><div><span>Geannuleerd</span><b>${(Number(v('arrivals_canceled')) || 0) + (Number(v('departures_canceled')) || 0)}</b></div>
       <div><span>Wind</span><b>${isNaN(wd) ? '—' : dirName(wd)} ${ws != null ? nf(ws, 0) : ''}</b></div><div><span>Zicht</span><b>${v('airport_visibility') != null ? nf(v('airport_visibility'), 1) + ' km' : '—'}</b></div></div>`;
   }
@@ -1107,7 +1107,7 @@ export const PAGE_STYLE = `
 .fcs { font-size:24px; font-weight:650; letter-spacing:.01em; }
 .froute { display:flex; align-items:center; gap:8px; padding:10px 12px; border-radius:12px; background: rgba(255,255,255,.05); }
 .froute > div:not(.fline) { display:flex; flex-direction:column; min-width:0; } .froute b { font-size:18px; font-weight:650; } .froute small { font-size:11px; opacity:.6; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:110px; }
-.fline { flex:1; height:1px; background: linear-gradient(90deg, transparent, rgba(255,255,255,.35), transparent); position:relative; display:grid; place-items:center; } .fline svg { width:18px; height:18px; transform: rotate(90deg); background:#16181c; padding:0 4px; color:#ffc857; }
+.fline { flex:1; display:flex; align-items:center; gap:8px; color:#ffc857; min-width:30px; } .fline::before, .fline::after { content:''; flex:1; height:1px; background: rgba(255,255,255,.22); } .fline svg { width:18px; height:18px; transform: rotate(90deg); flex:none; }
 .fgrid { display:grid; grid-template-columns:1fr 1fr; gap:8px; } .fgrid div { display:flex; flex-direction:column; padding:8px 10px; border-radius:11px; background: rgba(255,255,255,.04); }
 .fgrid span { font-size:11px; opacity:.55; } .fgrid b { font-size:16px; font-weight:600; font-variant-numeric: tabular-nums; } .fgrid small { font-size:11px; opacity:.6; }
 .fmodel { font-size:12.5px; opacity:.7; } .fphoto { width:100%; max-height:120px; object-fit:cover; border-radius:12px; opacity:.92; }

@@ -2,7 +2,7 @@
 import { HouseScene } from './scene.js';
 import { sunPos, clearSkyPower, daySeries, energy } from './solar.js';
 import { thermoHTML, bindThermo, updThermo, climateHTML, bindClimate, updClimate, chipHTML, chipVisible, si } from './thermo.js';
-import { logFlights } from './pages.js';
+import { logFlights, slantKm, planeName } from './pages.js';
 import { makePage, PAGE_STYLE, ico, wx, windInfo, WX_NL as WXN, BFT, dirName, sunTimes } from './pages.js';
 
 const VERSION = '4.4.0';
@@ -489,6 +489,12 @@ class Huis3dCard extends HTMLElement {
           ${cd.bar_max ? '<div class="bar"><i></i></div>' : ''}
         </div>`).join('');
     }
+    // vliegtuig boven het huis (alleen op de huis-slide met kaartjes rechts)
+    const fpi = this._config.pages?.findIndex((p) => p.type === 'flights') ?? -1;
+    if (fpi >= 0 && !s.solar && root.querySelector('.right')) {
+      root.querySelector('.right').insertAdjacentHTML('beforeend', '<div class="glass card fover" tabindex="0" hidden></div>');
+      root.querySelector('.card.fover').addEventListener('click', () => this._goPage(fpi));
+    }
     root.querySelectorAll('.card.people .pp').forEach((b) => b.addEventListener('click', () => this._moreInfo(b.dataset.e)));
     root.querySelectorAll('.card.wsum').forEach((el) => {
       const go = () => { const i = this._config.pages.findIndex((p) => p.type === 'weather'); if (i >= 0) this._goPage(i); else this._moreInfo(this._wxCfg().weather); };
@@ -596,9 +602,25 @@ class Huis3dCard extends HTMLElement {
     return { v: STATE_NL[raw] || raw, u: '', raw: null };
   }
 
+  _updFlyover() {
+    const el = this.shadowRoot.querySelector('.card.fover'); if (!el) return;
+    const pc = this._config.pages.find((p) => p.type === 'flights') || {}, A = pc.audible_km || 5;
+    const fl = (this._hass.states[pc.entity || 'sensor.flightradar24_current_in_area']?.attributes.flights || [])
+      .filter((f) => f && !f.on_ground && slantKm(f) != null && slantKm(f) <= A).sort((a, b) => slantKm(a) - slantKm(b));
+    const f = fl[0];
+    el.hidden = !f;
+    if (!f) { el.innerHTML = ''; return; }
+    const alt = f.altitude != null ? Math.round(f.altitude * 0.3048) : null;
+    el.innerHTML = `<div class="fo-h"><span>${svg('plane')} Nu boven het huis</span>${fl.length > 1 ? `<small>+${fl.length - 1}</small>` : ''}</div>
+      <div class="fo-b"><i></i><div class="fo-t"><div class="fo-r"><b>${esc(f.flight_number || f.callsign || '—')}</b><span>${esc(f.airport_origin_code_iata || '?')} → ${esc(f.airport_destination_code_iata || '?')}</span></div>
+      <small>${alt != null ? alt.toLocaleString('nl-NL') + ' m hoog · ' : ''}${(f.distance || 0).toLocaleString('nl-NL', { maximumFractionDigits: 1 })} km</small>
+      ${planeName(f) ? `<em>${esc(planeName(f))}</em>` : ''}</div></div>`;
+  }
+
   _update() {
     if (!this._built || !this._hass) return;
     const c = this._config, root = this.shadowRoot, s = c.slides[this._slide];
+    this._updFlyover();
     // kaartjes
     if (s.cards?.some((cd) => cd.persons === 'auto' && root.querySelectorAll('.card.people .pp').length !== this._personIds(cd).length)) this._renderSlide();
     root.querySelectorAll('.card.people').forEach((el) => {
@@ -862,6 +884,12 @@ nav button.active { color:#fff; background: rgba(255,255,255,.12); box-shadow: 0
 .wsf { display:flex; flex-direction:column; gap:3px; font-size:11.5px; opacity:.85; flex-wrap:wrap; } .wsf span { display:flex; align-items:center; gap:5px; } .wsf svg { width:14px; height:14px; } .wsf .rain { color:#8cc4ff; } .wsf .dry { color:#ffd27a; }
 .card.people { flex-direction:column; align-items:stretch; gap:8px; cursor:default; }
 .card.people:hover { transform:none; }
+.card.fover { flex-direction:column; align-items:stretch; gap:8px; cursor:pointer; animation: foin .5s ease; } .card.fover[hidden] { display:none; }
+@keyframes foin { from { opacity:0; transform: translateY(8px); } to { opacity:1; transform:none; } }
+.fo-h { display:flex; justify-content:space-between; align-items:center; font-size:12.5px; opacity:.75; } .fo-h span { display:flex; align-items:center; gap:6px; } .fo-h svg { width:15px; height:15px; color:#ffc857; } .fo-h small { opacity:.7; }
+.fo-b { display:flex; gap:10px; padding:9px 11px; border-radius:12px; background: rgba(255,255,255,.06); } .fo-b > i { width:5px; border-radius:3px; background:#ffc857; flex:none; }
+.fo-t { display:flex; flex-direction:column; gap:2px; min-width:0; flex:1; } .fo-r { display:flex; justify-content:space-between; gap:10px; } .fo-r b { font-size:16px; } .fo-r span { opacity:.8; font-size:13px; }
+.fo-t small { font-size:12px; opacity:.6; } .fo-t em { font-style:normal; font-size:12.5px; color:#ffd88a; }
 .pname { font-size:12.5px; opacity:.75; display:flex; justify-content:space-between; } .pcount { opacity:.8; }
 .plist { display:flex; gap:8px; }
 .pp { all:unset; cursor:pointer; flex:1; min-width:0; display:flex; align-items:center; gap:8px; padding:6px 8px; border-radius:12px; background: rgba(255,255,255,.06); transition: background .2s; }
