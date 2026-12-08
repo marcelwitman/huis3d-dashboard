@@ -306,7 +306,7 @@
         {
           "persons": "auto",
           "name": "Wie is er thuis",
-          "position": "right"
+          "position": "left"
         },
         {
           "entity": "sensor.hal_p1_meter_vermogen",

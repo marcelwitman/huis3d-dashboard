@@ -498,8 +498,9 @@ class Huis3dCard extends HTMLElement {
       root.querySelector('.card.fover').addEventListener('click', () => this._goPage(fpi));
     }
     const spi = this._config.pages?.findIndex((p) => p.type === 'sea' && p.tide_forecast) ?? -1;
-    if (spi >= 0 && !s.solar && root.querySelector('.left')) {
-      root.querySelector('.left').insertAdjacentHTML('beforeend', '<div class="glass card ftide" tabindex="0"></div>');
+    if (spi >= 0 && !s.solar && (root.querySelector('.right') || root.querySelector('.left'))) {
+      const R = root.querySelector('.right'), ws = R?.querySelector('.card.wsum'), html = '<div class="glass card ftide" tabindex="0"></div>';
+      if (ws) ws.insertAdjacentHTML('afterend', html); else (R || root.querySelector('.left')).insertAdjacentHTML('afterbegin', html);
       root.querySelector('.card.ftide').addEventListener('click', () => this._goPage(spi));
     }
     root.querySelectorAll('.card.people .pp').forEach((b) => b.addEventListener('click', () => this._moreInfo(b.dataset.e)));
@@ -628,7 +629,7 @@ class Huis3dCard extends HTMLElement {
     const chart = `<svg viewBox="0 0 ${W} ${H}" class="tsp" preserveAspectRatio="none"><polygon points="0,${H} ${line} ${W},${H}" fill="rgba(100,170,255,.13)"/><polyline points="${line}" fill="none" stroke="#7fb8ff" stroke-width="1.6"/>
       <line x1="${X(now)}" x2="${X(now)}" y1="0" y2="${H}" stroke="rgba(255,255,255,.35)" stroke-dasharray="2 2"/><circle cx="${X(now)}" cy="${Y(cur).toFixed(1)}" r="3.2" fill="#fff"/>${marks}</svg>`;
     el.innerHTML = `<div class="fo-h"><span>${svg('wave')} Eb en vloed</span><small>${rising == null ? '' : rising ? 'vloed · ' : 'eb · '}${Math.round(cur)} cm</small></div>${chart}
-      <div class="tnx">${nexts.map((e) => `<div><span>${e.hw ? 'Hoogwater' : 'Laagwater'}</span><b>${hm(e.t)}</b></div>`).join('')}</div>`;
+      <div class="tnx">${nexts.map((e) => `<div title="${e.hw ? 'Hoogwater' : 'Laagwater'}"><span class="${e.hw ? 'hw' : 'lw'}">${svg(e.hw ? 'up' : 'down')}</span><b>${hm(e.t)}</b></div>`).join('')}</div>`;
   }
 
   _updFlyover() {
@@ -930,7 +931,7 @@ nav button.active { color:#fff; background: rgba(255,255,255,.12); box-shadow: 0
 .card.people:hover { transform:none; }
 .fo-d { display:grid; grid-template-columns: repeat(3, 1fr); gap:6px; } .fo-d div { display:flex; flex-direction:column; padding:7px 9px; border-radius:11px; background: rgba(255,255,255,.05); min-width:0; } .fo-d b { font-size:15px; font-weight:600; white-space:nowrap; color:#ffd88a; font-variant-numeric: tabular-nums; } .fo-d small { font-size:11px; opacity:.6; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .mrows { display:flex; flex-direction:column; gap:5px; } .mrows div { display:flex; justify-content:space-between; align-items:baseline; gap:10px; font-size:12.5px; } .mrows span { opacity:.6; } .mrows b { font-weight:600; color:#ffd88a; font-variant-numeric: tabular-nums; white-space:nowrap; }
-.card.ftide { flex-direction:column; align-items:stretch; gap:6px; padding-top:11px; padding-bottom:11px; cursor:pointer; } .tnx { display:grid; grid-template-columns:1fr 1fr; gap:8px; } .tnx div { display:flex; justify-content:space-between; align-items:baseline; font-size:12px; padding:4px 8px; border-radius:9px; background: rgba(255,255,255,.05); } .tnx span { opacity:.6; } .tnx b { color:#ffd88a; font-weight:600; font-variant-numeric: tabular-nums; }
+.card.ftide { flex-direction:column; align-items:stretch; gap:6px; padding-top:11px; padding-bottom:11px; cursor:pointer; } .tnx { display:grid; grid-template-columns:1fr 1fr; gap:8px; } .tnx div { display:flex; justify-content:space-between; align-items:baseline; font-size:12px; padding:4px 8px; border-radius:9px; background: rgba(255,255,255,.05); } .tnx span { display:flex; } .tnx span svg { width:15px; height:15px; stroke-width:2.2; } .tnx .hw { color:#7fb8ff; } .tnx .lw { color:#9fb3c8; opacity:.8; } .tnx b { color:#ffd88a; font-weight:600; font-variant-numeric: tabular-nums; }
 .tsp { width:100%; height:40px; display:block; overflow:visible; } .tsp text { font-size:8.5px; fill:rgba(255,255,255,.6); font-family:inherit; }
 .wsf .wmn { opacity:.9; } .wsf .wmn svg { width:14px; height:14px; flex:none; }
 .card.fover { flex-direction:column; align-items:stretch; gap:8px; cursor:pointer; animation: foin .5s ease; } .card.fover[hidden] { display:none; }
