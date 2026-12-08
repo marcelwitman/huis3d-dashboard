@@ -850,7 +850,7 @@ const STYLE = `
 .err { padding:80px 24px; text-align:center; opacity:.8; }
 .ui { position:absolute; inset:0; display:grid; pointer-events:none; padding:18px; gap:14px;
   grid-template-columns: minmax(200px, 250px) 1fr minmax(200px, 250px);
-  grid-template-rows: auto 1fr auto; grid-template-areas: "head head head" "left mid right" "bottom bottom bottom"; transition: opacity .22s; }
+  grid-template-rows: auto 1fr auto; grid-template-areas: "head head head" "left mid right" "left bottom right"; transition: opacity .22s; }
 .ui.switching .col, .ui.switching .row, .ui.switching .hero { opacity:0; transform: translateY(6px); }
 .col, .row, .hero { transition: opacity .25s, transform .25s; }
 .glass { pointer-events:auto; background: rgba(20,22,26,.55); border:1px solid rgba(255,255,255,.09); border-radius:18px;
