@@ -63,7 +63,7 @@ export function buildHouse() {
   const D = 4.27, EAVE = 3.2, RID = 6.6;
   const mat = {
     brick: M(0xffffff, { map: brickTex(0x9a5236, 3, 2.2) }), brick2: M(0xffffff, { map: brickTex(0x86452d, 2, 2.2) }), // baksteenrood
-    render: M(0xe8e6e1), roof: M(0xffffff, { roughness: 0.92 }), frame: M(0xf4f3ef), pave: M(0x6d6259), road: M(0x2b2d31, { roughness: 0.95 }),
+    render: M(0xe8e6e1), yellow: M(0xd9a53a, { roughness: 0.7 }), roof: M(0xffffff, { roughness: 0.92 }), frame: M(0xf4f3ef), pave: M(0x6d6259), road: M(0x2b2d31, { roughness: 0.95 }),
     tilesG: M(0x45484c, { roughness: 0.95 }), wood: M(0x7a5638), slab: M(0x3a3530), tile: M(0xffffff, { roughness: 0.9 }),
     panel: new THREE.MeshStandardMaterial({ color: 0x0f1422, roughness: 0.28, metalness: 0.55, emissive: 0x3b82f6, emissiveIntensity: 0 }),
   };
@@ -154,7 +154,7 @@ export function buildHouse() {
   mat.roof.map = tileTex(L, RD / 0.9); mat.tile.map = tileTex(2.7, 5.6 / 0.9);
   function slope(left, parent, m = mat.roof) {
     const g = new THREE.Group(); g.position.set(left ? (2.94 - 0.35) / 2 : (2.94 + 6.23) / 2, (EAVE - 0.25 + RID) / 2 + 0.05, D / 2); g.rotation.z = left ? ang : -ang;
-    box(L, 0.14, RD, 0, 0, 0, m, g); for (const z of [-RD / 2, RD / 2]) box(L, 0.32, 0.07, 0, -0.08, z, mat.frame, g);
+    box(L, 0.14, RD, 0, 0, 0, m, g); for (const z of [-RD / 2, RD / 2]) box(L, 0.32, 0.07, 0, -0.08, z, mat.yellow, g); // gele windveren
     parent.add(g); return g;
   }
   const ls = slope(true, G), rs = slope(false, G);
@@ -163,7 +163,7 @@ export function buildHouse() {
   ridge(G);
   const skyGlass = M(0x1c2632, { roughness: 0.15, metalness: 0.4 });
   box(0.75, 0.05, 0.45, 0.2, 0.1, -1.5, skyGlass, ls); box(0.75, 0.05, 0.45, -0.32, 0.1, 0.27, skyGlass, rs); // dakramen
-  box(0.1, 1.3, 0.08, 2.94, 5.75, -0.36, mat.frame, G); box(1.7, 0.1, 0.08, 2.94, 5.35, -0.36, mat.frame, G); // sierspant
+  box(0.1, 1.3, 0.08, 2.94, 5.75, -0.36, mat.yellow, G); box(1.7, 0.1, 0.08, 2.94, 5.35, -0.36, mat.yellow, G); // sierspant
   const chimney = box(0.45, 1.6, 0.45, 2.53, 6.2, 0.4, M(0x5a3426), G); // schoorsteen
   const dk1 = box(1.3, 1.35, 1.47, 0.85, 3.95, 2.4, mat.render, G), dk2 = box(1.5, 0.12, 1.7, 0.8, 4.68, 2.4, M(0x2c2f34), G); // dakkapel
   // zonnepanelen: 4 x 430 Wp, staand naast elkaar
@@ -179,7 +179,7 @@ export function buildHouse() {
   const win = (room, x, y, z, w, h, axis) => {
     const m = new THREE.MeshStandardMaterial({ color: 0x1c2632, roughness: 0.2, metalness: 0.3, emissive: 0xffb35c, emissiveIntensity: 0 });
     const fw = axis === 'z' ? [w + 0.14, h + 0.14, 0.05] : [0.05, h + 0.14, w + 0.14], gw = axis === 'z' ? [w, h, 0.07] : [0.07, h, w];
-    const fr = box(...fw, x, y, z, mat.frame, WG, false), gl = box(...gw, x, y, z, m, WG, false);
+    const fr = box(...fw, x, y, z, axis === 'z' ? mat.yellow : mat.frame, WG, false), gl = box(...gw, x, y, z, m, WG, false);
     (out.wins[room] = out.wins[room] || []).push(m); const wi = { room, m, gl, fr }; WIN.push(wi); return wi;
   };
   const YEL = M(0xd9a53a);
@@ -197,8 +197,8 @@ export function buildHouse() {
   const blind = (x, yc, h, face, w, dir, wi) => {
     const y0 = yc - h / 2, top = h * 0.34, bot = h * 0.14, bh = h - top - bot, cy = y0 + bot + bh / 2;
     wi.fr.visible = false; const fz = face + dir * 0.03;
-    box(w + 0.14, 0.07, 0.06, x, yc + h / 2 + 0.035, fz, mat.frame, WG, false); box(w + 0.14, 0.07, 0.06, x, yc - h / 2 - 0.035, fz, mat.frame, WG, false);
-    box(0.07, h, 0.06, x - w / 2 - 0.035, yc, fz, mat.frame, WG, false); box(0.07, h, 0.06, x + w / 2 + 0.035, yc, fz, mat.frame, WG, false);
+    box(w + 0.14, 0.07, 0.06, x, yc + h / 2 + 0.035, fz, mat.yellow, WG, false); box(w + 0.14, 0.07, 0.06, x, yc - h / 2 - 0.035, fz, mat.yellow, WG, false);
+    box(0.07, h, 0.06, x - w / 2 - 0.035, yc, fz, mat.yellow, WG, false); box(0.07, h, 0.06, x + w / 2 + 0.035, yc, fz, mat.yellow, WG, false);
     wi.gl.position.z = face + dir * 0.004; wi.gl.scale.z = 0.1;
     const t = bambooTex.clone(); t.needsUpdate = true; t.repeat.set(1, bh / 0.5);
     const m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.95, emissive: 0xffb35c, emissiveMap: t, emissiveIntensity: 0 });
