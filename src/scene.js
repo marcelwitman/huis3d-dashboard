@@ -104,8 +104,8 @@ export class HouseScene {
     this._moonTex.needsUpdate = true;
   }
   _skyPos(az, alt) {
-    const a = (az * Math.PI) / 180, e = (Math.max(alt, 4) * Math.PI) / 180, R = 23;
-    return new THREE.Vector3(Math.sin(a) * Math.cos(e) * R, 7 + Math.sin(e) * 16, -Math.cos(a) * Math.cos(e) * R);
+    const a = (az * Math.PI) / 180, e = (Math.max(alt, 4) * Math.PI) / 180, R = 18;
+    return new THREE.Vector3(Math.sin(a) * Math.cos(e) * R, 5 + Math.sin(e) * 5.5, -Math.cos(a) * Math.cos(e) * R);
   }
   // sun/moon: { az, alt } (graden), moon.phase 0..1
   setSky(sun, moon) {
