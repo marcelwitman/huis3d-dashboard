@@ -58,7 +58,7 @@ export class PlaneView {
     r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05;
     el.appendChild(r.domElement);
     const s = this.scene = new THREE.Scene();
-    this.cam = new THREE.PerspectiveCamera(32, 1, 0.1, 200); this.cam.position.set(9, 6.5, 11); this.cam.lookAt(0, 0.6, 0);
+    this.cam = new THREE.PerspectiveCamera(32, 1, 0.1, 200); this.cam.position.set(13, 8.5, 16); this.cam.lookAt(0, 0.6, 0);
     s.add(new THREE.HemisphereLight(0xe8eefc, 0x2a2622, 1.2));
     const sun = new THREE.DirectionalLight(0xfff2dc, 2.2); sun.position.set(6, 12, 5); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
     Object.assign(sun.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7 }); s.add(sun);
@@ -67,7 +67,7 @@ export class PlaneView {
     const top = new THREE.Mesh(new THREE.CylinderGeometry(4.9, 4.9, 0.06, 64), M(0x2b2f35, { roughness: 0.95, metalness: 0 })); top.position.y = 0.03; top.receiveShadow = true; s.add(top);
     // landingsbaan-streepjes
     for (let i = -3; i <= 3; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.01, 0.08), M(0xdfe3e8, { metalness: 0 })); m.position.set(i * 0.9, 0.065, 0); s.add(m); }
-    this.holder = new THREE.Group(); this.holder.position.y = 1.9; s.add(this.holder);
+    this.holder = new THREE.Group(); this.holder.position.y = 1.9; this.holder.scale.setScalar(0.7); s.add(this.holder);
     this.t0 = performance.now(); this.key = null;
     this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(el); this.resize();
     const loop = () => { this.raf = requestAnimationFrame(loop); this.frame(); }; loop();

@@ -870,7 +870,7 @@ class FlightsPage extends Page {
       const [x, y] = xy(f); if (Math.hypot(x, y) > 104) continue;
       const on = cur && f.id === cur.id, col = airlineColor(f);
       const trail = (f.coordinates || []).slice(-25).map((p) => xy({ latitude: p[0], longitude: p[1] }));
-      if (trail.length > 1) s += `<polyline points="${trail.map((p) => p.map((v) => v.toFixed(1)).join(',')).join(' ')} ${x.toFixed(1)},${y.toFixed(1)}" fill="none" stroke="${on ? col : 'rgba(255,255,255,.18)'}" stroke-width="${on ? 1.4 : 0.8}"/>`;
+      if (trail.length > 1) s += `<polyline points="${trail.map((p) => p.map((v) => v.toFixed(1)).join(',')).join(' ')} ${x.toFixed(1)},${y.toFixed(1)}" fill="none" stroke="${on ? col : 'rgba(255,255,255,.18)'}" stroke-width="${on ? 1.4 : 0.8}" clip-path="url(#frc)"/>`;
       s += `<g data-id="${esc(f.id)}" class="frp${on ? ' on' : ''}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${f.heading || 0})"><circle r="9" fill="transparent"/><path d="M0 -6 L1.2 -1.5 L6 1.5 L6 2.6 L1.2 1.4 L1 4.4 L2.6 5.6 L2.6 6.4 L0 5.6 L-2.6 6.4 L-2.6 5.6 L-1 4.4 L-1.2 1.4 L-6 2.6 L-6 1.5 L-1.2 -1.5 Z" fill="${on ? '#fff' : f.on_ground ? '#777' : col}" stroke="rgba(0,0,0,.5)" stroke-width=".5" transform="scale(${on ? 1.45 : 1.1})"/></g>`;
       if (on) s += `<text x="${(x + 9).toFixed(1)}" y="${(y - 6).toFixed(1)}" class="frl">${esc(f.flight_number || f.callsign || '')}</text>`;
     }
