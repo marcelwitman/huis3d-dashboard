@@ -44,3 +44,17 @@ export function energy(pts, until = Infinity) {
   }
   return wh / 1000;
 }
+
+// Maanstand (SunCalc) + verlicht deel; phase 0 = nieuw, 0.5 = vol
+export function moonPos(date, lat, lon) {
+  const d = toDays(+date);
+  const L = rad * (218.316 + 13.176396 * d), M = rad * (134.963 + 13.064993 * d), F = rad * (93.272 + 13.22935 * d);
+  const l = L + rad * 6.289 * Math.sin(M), b = rad * 5.128 * Math.sin(F);
+  const ra = Math.atan2(Math.sin(l) * Math.cos(ecl) - Math.tan(b) * Math.sin(ecl), Math.cos(l));
+  const dec = Math.asin(Math.sin(b) * Math.cos(ecl) + Math.cos(b) * Math.sin(ecl) * Math.sin(l));
+  const H = rad * (280.16 + 360.9856235 * d) + rad * lon - ra, phi = rad * lat;
+  const alt = Math.asin(Math.sin(phi) * Math.sin(dec) + Math.cos(phi) * Math.cos(dec) * Math.cos(H));
+  const az = Math.atan2(Math.sin(H), Math.cos(H) * Math.sin(phi) - Math.tan(dec) * Math.cos(phi));
+  const SYN = 29.530588853, p = ((((+date - Date.UTC(2000, 0, 6, 18, 14)) / 864e5) % SYN) / SYN + 1) % 1;
+  return { alt: alt / rad, az: (((az / rad + 180) % 360) + 360) % 360, phase: p };
+}

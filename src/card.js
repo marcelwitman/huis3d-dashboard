@@ -1,8 +1,8 @@
 // <huis3d-card>: Home Assistant custom card met ons huis in 3D en info-kaartjes eromheen.
 import { HouseScene } from './scene.js';
-import { sunPos, clearSkyPower, daySeries, energy } from './solar.js';
+import { sunPos, moonPos, clearSkyPower, daySeries, energy } from './solar.js';
 import { thermoHTML, bindThermo, updThermo, climateHTML, bindClimate, updClimate, chipHTML, chipVisible, si } from './thermo.js';
-import { logFlights, slantKm, planeName } from './pages.js';
+import { logFlights, slantKm, planeName, flightLog, logSlant } from './pages.js';
 import { makePage, PAGE_STYLE, ico, wx, windInfo, WX_NL as WXN, BFT, dirName, sunTimes } from './pages.js';
 
 const VERSION = '4.4.0';
@@ -608,8 +608,20 @@ class Huis3dCard extends HTMLElement {
     const fl = (this._hass.states[pc.entity || 'sensor.flightradar24_current_in_area']?.attributes.flights || [])
       .filter((f) => f && !f.on_ground && slantKm(f) != null && slantKm(f) <= A).sort((a, b) => slantKm(a) - slantKm(b));
     const f = fl[0];
-    el.hidden = !f;
-    if (!f) { el.innerHTML = ''; return; }
+    el.hidden = false;
+    if (!f) {
+      const all = this._hass.states[pc.entity || 'sensor.flightradar24_current_in_area']?.attributes.flights || [];
+      const d0 = new Date(this._now()); d0.setHours(0, 0, 0, 0);
+      const log = Object.values(flightLog()).filter((e) => e.t >= +d0), over = log.filter((e) => logSlant(e) <= A).sort((a, b) => b.t - a.t);
+      const low = over.filter((e) => e.h > 0).sort((a, b) => a.h - b.h)[0], last = over[0];
+      const hm = (t) => new Date(t).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+      const key = `d|${over.length}|${log.length}|${all.length}|${last?.t}`;
+      if (el.dataset.k === key) return; el.dataset.k = key;
+      el.innerHTML = `<div class="fo-h"><span>${svg('plane')} Vliegen vandaag</span><small>${all.filter((x) => !x.on_ground).length} in de buurt</small></div>
+        <div class="fo-d"><div><b>${over.length}</b><small>over het huis</small></div><div><b>${low ? low.h.toLocaleString('nl-NL') + ' m' : '—'}</b><small>laagste</small></div><div><b>${last ? hm(last.t) : '—'}</b><small>${last ? esc(last.n) : 'laatste'}</small></div></div>`;
+      return;
+    }
+    el.dataset.k = '';
     const alt = f.altitude != null ? Math.round(f.altitude * 0.3048) : null;
     el.innerHTML = `<div class="fo-h"><span>${svg('plane')} Nu boven het huis</span>${fl.length > 1 ? `<small>+${fl.length - 1}</small>` : ''}</div>
       <div class="fo-b"><i></i><div class="fo-t"><div class="fo-r"><b>${esc(f.flight_number || f.callsign || '—')}</b><span>${esc(f.airport_origin_code_iata || '?')} → ${esc(f.airport_destination_code_iata || '?')}</span></div>
@@ -661,6 +673,7 @@ class Huis3dCard extends HTMLElement {
     const so = this._solarCfg() || { lat: this._hass.config?.latitude ?? 52.62, lon: this._hass.config?.longitude ?? 4.63 };
     const sp = sun?.attributes.elevation != null ? { alt: sun.attributes.elevation, az: sun.attributes.azimuth } : sunPos(this._now(), so.lat, so.lon);
     this._scene?.setSunPosition(sp.az, sp.alt);
+    this._scene?.setSky(sp, moonPos(this._now(), so.lat, so.lon));
     // lampen per ruimte
     const lv = {};
     for (const [room, ids] of Object.entries(c.lights || {})) {
@@ -884,6 +897,7 @@ nav button.active { color:#fff; background: rgba(255,255,255,.12); box-shadow: 0
 .wsf { display:flex; flex-direction:column; gap:3px; font-size:11.5px; opacity:.85; flex-wrap:wrap; } .wsf span { display:flex; align-items:center; gap:5px; } .wsf svg { width:14px; height:14px; } .wsf .rain { color:#8cc4ff; } .wsf .dry { color:#ffd27a; }
 .card.people { flex-direction:column; align-items:stretch; gap:8px; cursor:default; }
 .card.people:hover { transform:none; }
+.fo-d { display:grid; grid-template-columns: repeat(3, 1fr); gap:6px; } .fo-d div { display:flex; flex-direction:column; padding:7px 9px; border-radius:11px; background: rgba(255,255,255,.05); min-width:0; } .fo-d b { font-size:16px; font-weight:600; color:#ffd88a; font-variant-numeric: tabular-nums; } .fo-d small { font-size:11px; opacity:.6; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .card.fover { flex-direction:column; align-items:stretch; gap:8px; cursor:pointer; animation: foin .5s ease; } .card.fover[hidden] { display:none; }
 @keyframes foin { from { opacity:0; transform: translateY(8px); } to { opacity:1; transform:none; } }
 .fo-h { display:flex; justify-content:space-between; align-items:center; font-size:12.5px; opacity:.75; } .fo-h span { display:flex; align-items:center; gap:6px; } .fo-h svg { width:15px; height:15px; color:#ffc857; } .fo-h small { opacity:.7; }

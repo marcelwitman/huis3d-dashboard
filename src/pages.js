@@ -773,7 +773,7 @@ export function planeName(f) {
 }
 // schuine afstand huis -> vliegtuig (km): bepaalt of je hem kunt horen
 export function slantKm(f) { return f && f.distance != null ? Math.hypot(f.distance, (f.altitude || 0) * FT / 1000) : null; }
-const logSlant = (e) => e.s != null ? e.s : (e.d != null && e.d < 99 ? Math.hypot(e.d, (e.h || 0) / 1000) : 99);
+export const logSlant = (e) => e.s != null ? e.s : (e.d != null && e.d < 99 ? Math.hypot(e.d, (e.h || 0) / 1000) : 99);
 export function logFlights(list) {
   if (!Array.isArray(list) || !list.length) return;
   const log = flightLog(), now = Date.now();

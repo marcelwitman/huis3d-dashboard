@@ -56,6 +56,7 @@ export class HouseScene {
     s.shadow.bias = -0.0004; s.shadow.normalBias = 0.03; this.scene.add(s); this.scene.add(s.target);
 
     this._buildWorld();
+    this._buildSky();
     this.setNight(false);
     this.setView('house', true);
     this._ro = new ResizeObserver(() => this.resize()); this._ro.observe(container); this.resize();
@@ -74,6 +75,52 @@ export class HouseScene {
 
     const h = this.house = buildHouse(); W.add(h.root);
     h.root.traverse((o) => { if (o.isMesh && o.material && !o.material.userData.cloned) { /* gedeelde materialen blijven gedeeld */ } });
+  }
+
+  // zon en maan als zichtbare bollen aan de hemel
+  _glowTex(inner, outer) {
+    const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+    const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    gr.addColorStop(0, inner); gr.addColorStop(0.22, inner); gr.addColorStop(0.3, outer); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  }
+  _buildSky() {
+    const mk = (tex, size) => { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false, fog: false })); m.scale.setScalar(size); m.visible = false; m.renderOrder = -1; this.scene.add(m); return m; };
+    this.sunSprite = mk(this._glowTex('rgba(255,236,170,1)', 'rgba(255,200,87,.28)'), 9);
+    this._moonCanvas = document.createElement('canvas'); this._moonCanvas.width = this._moonCanvas.height = 128;
+    this._moonTex = new THREE.CanvasTexture(this._moonCanvas); this._moonTex.colorSpace = THREE.SRGBColorSpace;
+    this.moonSprite = mk(this._moonTex, 4.2);
+    this.moonGlow = mk(this._glowTex('rgba(220,230,255,.0)', 'rgba(190,210,255,.16)'), 11);
+    this._moonPhase = -1;
+  }
+  _drawMoon(p) {
+    const g = this._moonCanvas.getContext('2d'), r = 46, c = 64, k = Math.cos(2 * Math.PI * p), wax = p < 0.5;
+    g.clearRect(0, 0, 128, 128);
+    g.beginPath(); g.arc(c, c, r, 0, Math.PI * 2); g.fillStyle = 'rgba(60,70,95,.55)'; g.fill();
+    const d = `M${c} ${c - r} A${r} ${r} 0 0 ${wax ? 1 : 0} ${c} ${c + r} A${Math.abs(k) * r} ${r} 0 0 ${wax ? (k > 0 ? 0 : 1) : (k > 0 ? 1 : 0)} ${c} ${c - r}Z`;
+    const gr = g.createRadialGradient(c - 12, c - 14, 4, c, c, r); gr.addColorStop(0, '#fffbe9'); gr.addColorStop(1, '#ddd3b0');
+    g.fillStyle = gr; g.fill(new Path2D(d));
+    this._moonTex.needsUpdate = true;
+  }
+  _skyPos(az, alt) {
+    const a = (az * Math.PI) / 180, e = (Math.max(alt, 4) * Math.PI) / 180, R = 34;
+    return new THREE.Vector3(Math.sin(a) * Math.cos(e) * R, 4 + Math.sin(e) * 26, -Math.cos(a) * Math.cos(e) * R);
+  }
+  // sun/moon: { az, alt } (graden), moon.phase 0..1
+  setSky(sun, moon) {
+    if (!this.sunSprite) return;
+    const sv = !!sun && sun.alt > -1;
+    this.sunSprite.visible = sv; if (sv) this.sunSprite.position.copy(this._skyPos(sun.az, sun.alt));
+    const mv = !!moon && moon.alt > 0 && (this.night || (sun && sun.alt < 12));
+    this.moonSprite.visible = this.moonGlow.visible = mv;
+    if (mv) {
+      const p = this._skyPos(moon.az, moon.alt); this.moonSprite.position.copy(p); this.moonGlow.position.copy(p);
+      if (Math.abs(moon.phase - this._moonPhase) > 0.01) { this._moonPhase = moon.phase; this._drawMoon(moon.phase); }
+    }
+    // 's nachts komt het (zwakke) licht van de maan
+    if (this.night && moon && moon.alt > 0) { const a = (moon.az * Math.PI) / 180, e = (Math.max(moon.alt, 8) * Math.PI) / 180; this.sun.position.set(Math.sin(a) * Math.cos(e) * 45, Math.sin(e) * 45, -Math.cos(a) * Math.cos(e) * 45); this.sun.intensity = 0.15 + 0.45 * Math.sin(Math.PI * moon.phase); }
+    else if (this.night) this.sun.intensity = 0.12;
   }
 
   // ---------- publieke API ----------
