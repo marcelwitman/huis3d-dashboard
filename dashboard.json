@@ -1,0 +1,415 @@
+{
+  "title": "Thuis",
+  "auto_rotate": true,
+  "sun_entity": "sun.sun",
+  "lights": {
+    "woonkamer": [
+      "light.woonkamer_voor",
+      "light.woonkamer_achter_1",
+      "light.woonkamer_achter_2",
+      "light.staand_naast_bank"
+    ],
+    "entree": "light.hal",
+    "keuken": "light.keuken",
+    "berging": "light.schuurtje_licht_schuurtje",
+    "tuin": "switch.buitenlampjes_stopcontact",
+    "voordeur": "light.buitenlamp_voordeur"
+  },
+  "pages": [
+    {
+      "type": "house",
+      "name": "Huis",
+      "icon": "home"
+    },
+    {
+      "type": "lights",
+      "name": "Lichten",
+      "icon": "bulb",
+      "rooms": [
+        {
+          "name": "Woonkamer",
+          "icon": "sofa",
+          "lights": [
+            {
+              "entity": "light.woonkamer_voor",
+              "name": "Voor"
+            },
+            {
+              "entity": "light.woonkamer_achter_1",
+              "name": "Achter 1"
+            },
+            {
+              "entity": "light.woonkamer_achter_2",
+              "name": "Achter 2"
+            },
+            {
+              "entity": "light.staand_naast_bank",
+              "name": "Staande lamp"
+            }
+          ]
+        },
+        {
+          "name": "Keuken",
+          "icon": "pan",
+          "lights": [
+            {
+              "entity": "light.keuken_1",
+              "name": "Keuken 1"
+            },
+            {
+              "entity": "light.keuken_2",
+              "name": "Keuken 2"
+            }
+          ]
+        },
+        {
+          "name": "Hal",
+          "icon": "door",
+          "lights": [
+            {
+              "entity": "light.hal",
+              "name": "Hal"
+            }
+          ]
+        },
+        {
+          "name": "Voortuin",
+          "icon": "home",
+          "outside": true,
+          "lights": [
+            {
+              "entity": "light.buitenlamp_voordeur",
+              "name": "Voordeur"
+            }
+          ]
+        },
+        {
+          "name": "Achtertuin",
+          "icon": "tree",
+          "outside": true,
+          "lights": [
+            {
+              "entity": "switch.buitenlampjes_stopcontact",
+              "name": "Lichtsnoer"
+            },
+            {
+              "entity": "light.schuurtje_licht_schuurtje",
+              "name": "Schuurtje"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "energy",
+      "name": "Energie",
+      "icon": "bolt",
+      "power": "sensor.hal_p1_meter_vermogen",
+      "electricity_today": "sensor.hal_p1_meter_stroom_afgenomen_vandaag",
+      "gas_today": "sensor.hal_gas_meter_gas_vandaag",
+      "electricity_stats": [
+        "sensor.hal_p1_meter_energie_import_tarief_1",
+        "sensor.hal_p1_meter_energie_import_tarief_2"
+      ],
+      "gas_stats": [
+        "sensor.hal_gas_meter_gas"
+      ],
+      "history_before": {
+        "date": "2026-11-30",
+        "electricity": "greenchoice:stroomverbruik",
+        "gas": "greenchoice:gasverbruik"
+      },
+      "devices": [
+        {
+          "entity": "sensor.keuken_wasmachine_vermogen",
+          "name": "Wasmachine"
+        },
+        {
+          "entity": "sensor.keuken_droger_vermogen",
+          "name": "Droger"
+        },
+        {
+          "entity": "sensor.ir_paneel_keuken_vermogen",
+          "name": "IR-paneel keuken"
+        },
+        {
+          "entity": "sensor.badkamer_badkamer_verwarming_plug_vermogen",
+          "name": "Verwarming badkamer"
+        },
+        {
+          "entity": "sensor.stekker_verwarming_vermogen",
+          "name": "Verwarming stekker"
+        },
+        {
+          "entity": "sensor.buitenlampjes_vermogen",
+          "name": "Lichtsnoer tuin"
+        },
+        {
+          "entity": "sensor.smart_switch_vermogen",
+          "name": "Smart switch"
+        }
+      ]
+    },
+    {
+      "type": "weather",
+      "name": "Weer",
+      "icon": "cloud",
+      "weather": "weather.thuis",
+      "temperature": "sensor.buitentemperatuur",
+      "wind_speed": "sensor.strand_windkracht",
+      "wind_kmh": "sensor.strand_windsnelheid",
+      "wind_gust": "sensor.strand_windstoten",
+      "wind_type": "sensor.strand_windtype",
+      "wind_sea_angle": "sensor.strand_windhoek_tov_zee",
+      "compass_image": "/local/egmond-kompas.png"
+    },
+    {
+      "type": "sea",
+      "name": "Zee",
+      "icon": "wave",
+      "weather": "weather.thuis",
+      "wind_speed": "sensor.strand_windkracht",
+      "wind_kmh": "sensor.strand_windsnelheid",
+      "wind_gust": "sensor.strand_windstoten",
+      "wind_type": "sensor.strand_windtype",
+      "wind_sea_angle": "sensor.strand_windhoek_tov_zee",
+      "compass_image": "/local/egmond-kompas.png",
+      "tide_now": "sensor.getij_waterstand_verwacht",
+      "tide_astro_now": "sensor.getij_waterstand_astronomisch",
+      "tide_phase": "sensor.getij_fase",
+      "tide_forecast": "sensor.ijmuiden_buitenhaven_waterhoogte_verwacht",
+      "tide_astro_forecast": "sensor.ijmuiden_buitenhaven_waterhoogte_berekend",
+      "high_water": "sensor.ijmuiden_buitenhaven_verwacht_hoogwater",
+      "low_water": "sensor.ijmuiden_buitenhaven_verwacht_laagwater",
+      "sea_temperature": "sensor.ijmuiden_buitenhaven_temperatuur",
+      "webcams": [
+        {
+          "name": "Golfzang, boulevard",
+          "youtube": "mI1Os7TFdGc",
+          "group": "Zee"
+        },
+        {
+          "name": "Bad Egmond",
+          "youtube": "UVgQgjdHQzQ",
+          "group": "Zee"
+        },
+        {
+          "name": "Strandopgang",
+          "youtube": "ZbosQLpsfRU",
+          "group": "Drukte in het dorp"
+        },
+        {
+          "name": "Pompplein",
+          "youtube": "ITk70lBHSvI",
+          "group": "Drukte in het dorp"
+        }
+      ]
+    }
+  ],
+  "rooms": {
+    "slaapkamer": {
+      "name": "Slaapkamer"
+    },
+    "kantoor": {
+      "name": "Kantoor"
+    },
+    "overloop": {
+      "name": "Overloop",
+      "temperature": "sensor.overloop_temperatuur_overloop_temperatuur",
+      "humidity": "sensor.overloop_temperatuur_overloop_luchtvochtigheid"
+    },
+    "woonkamer": {
+      "name": "Woonkamer",
+      "temperature": "sensor.woonkamer_temperatuur_kamer_temperatuur",
+      "humidity": "sensor.woonkamer_temperatuur_kamer_luchtvochtigheid"
+    },
+    "entree": {
+      "name": "Hal",
+      "temperature": "sensor.slaapkamer_temperatuur_slaapkamer_temperatuur"
+    },
+    "keuken": {
+      "name": "Keuken",
+      "temperature": "sensor.keuken_temperatuur_keuken_temperatuur",
+      "humidity": "sensor.keuken_temperatuur_keuken_luchtvochtigheid"
+    },
+    "badkamer": {
+      "name": "Badkamer",
+      "temperature": "sensor.overloop_temperatuur_overloop_temperatuur_2",
+      "humidity": "sensor.badkamer_luchtvochtigheid"
+    }
+  },
+  "slides": [
+    {
+      "name": "Huis",
+      "icon": "home",
+      "view": "house",
+      "cards": [
+        {
+          "name": "Thermostaat",
+          "position": "left",
+          "thermostat": {
+            "zones": [
+              {
+                "name": "Woon + keuken",
+                "entities": [
+                  "climate.verwarming_woonkamer",
+                  "climate.verwarming_keuken"
+                ]
+              },
+              {
+                "name": "Badkamer",
+                "entities": [
+                  "climate.thermostaat_badkamer"
+                ]
+              }
+            ],
+            "presets": [
+              "comfort",
+              "eco",
+              "sleep"
+            ]
+          }
+        },
+        {
+          "name": "Binnenklimaat",
+          "position": "left",
+          "climate": [
+            {
+              "name": "Woonkamer",
+              "temperature": "sensor.woonkamer_temperatuur_kamer_temperatuur",
+              "humidity": "sensor.woonkamer_temperatuur_kamer_luchtvochtigheid"
+            },
+            {
+              "name": "Keuken",
+              "temperature": "sensor.keuken_temperatuur_keuken_temperatuur",
+              "humidity": "sensor.keuken_temperatuur_keuken_luchtvochtigheid"
+            },
+            {
+              "name": "Badkamer",
+              "temperature": "sensor.overloop_temperatuur_overloop_temperatuur_2",
+              "humidity": "sensor.badkamer_luchtvochtigheid"
+            }
+          ]
+        },
+        {
+          "summary": "weather",
+          "name": "Weer",
+          "position": "right"
+        },
+        {
+          "persons": "auto",
+          "name": "Wie is er thuis",
+          "position": "right"
+        },
+        {
+          "entity": "sensor.hal_p1_meter_vermogen",
+          "name": "Verbruik nu",
+          "export_name": "Teruglevering",
+          "warn_above": 3000,
+          "icon": "bolt",
+          "position": "bottom"
+        },
+        {
+          "entity": "sensor.hal_p1_meter_stroom_afgenomen_vandaag",
+          "name": "Stroom vandaag",
+          "icon": "plug",
+          "tone": "blue",
+          "position": "bottom"
+        },
+        {
+          "entity": "sensor.hal_gas_meter_gas_vandaag",
+          "name": "Gas vandaag",
+          "icon": "flame",
+          "tone": "hot",
+          "position": "bottom"
+        },
+        {
+          "source": "lights_on",
+          "name": "Lampen",
+          "icon": "bulb",
+          "page": "lights",
+          "position": "bottom"
+        },
+        {
+          "entity": "sensor.keuken_wasmachine_vermogen",
+          "name": "Wasmachine draait",
+          "icon": "wash",
+          "tone": "violet",
+          "show_when": {
+            "above": 5
+          },
+          "position": "bottom"
+        },
+        {
+          "entity": "sensor.keuken_droger_vermogen",
+          "name": "Droger draait",
+          "icon": "wash",
+          "tone": "violet",
+          "show_when": {
+            "above": 5
+          },
+          "position": "bottom"
+        },
+        {
+          "entity": "binary_sensor.schuurtje_deur_schuurtje_deur",
+          "name": "Deur schuurtje",
+          "icon": "door",
+          "show_when": {
+            "state": "on"
+          },
+          "position": "bottom"
+        }
+      ]
+    },
+    {
+      "name": "Zonnepanelen",
+      "icon": "solar",
+      "view": "solar",
+      "solar": {
+        "power_entity": "",
+        "peak_power": 1720,
+        "panels": 4,
+        "tilt": 48,
+        "azimuth": 270
+      },
+      "cards": [
+        {
+          "source": "solar_today",
+          "name": "Geschat vandaag",
+          "icon": "sun",
+          "position": "left"
+        },
+        {
+          "source": "solar_peak",
+          "name": "Hoogste punt vandaag",
+          "icon": "chart",
+          "position": "left"
+        },
+        {
+          "source": "sun",
+          "name": "Zon",
+          "icon": "sun",
+          "position": "left"
+        },
+        {
+          "entity": "sensor.hal_p1_meter_vermogen",
+          "name": "Verbruik nu",
+          "icon": "plug",
+          "position": "right"
+        },
+        {
+          "entity": "sensor.hal_p1_meter_stroom_afgenomen_vandaag",
+          "name": "Afgenomen vandaag",
+          "icon": "down",
+          "position": "right"
+        },
+        {
+          "source": "solar_info",
+          "name": "Installatie",
+          "icon": "solar",
+          "position": "right"
+        }
+      ]
+    }
+  ]
+}

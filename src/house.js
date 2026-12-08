@@ -1,0 +1,230 @@
+// Ons huis: voorhuis met zadeldak (nok van straat naar tuin), dakkapel, uitbouw met lessenaarsdak,
+// schuurtje, tuin op het zuiden en het gespiegelde buurhuis ertegenaan.
+// Maten en vorm overgenomen uit het eigen huismodel (plattegronden + verkoopfoto). Eenheid: meter.
+import * as THREE from 'three';
+import { buildInterior } from './interior.js';
+
+const M = (c, o = {}) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.85 }, o));
+
+function rnd(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
+
+// antraciet betonpannen met golfprofiel en wat korstmos
+function tileTex(ru, rv) {
+  const N = 300, c = document.createElement('canvas'); c.width = c.height = N;
+  const g = c.getContext('2d'), im = g.createImageData(N, N), r = rnd(17);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const fu = (x % 100) / 100, fv = (y % 100) / 100;
+    let v = 58 + 15 * Math.sin(fv * 2 * Math.PI) + 10 * fu + (r() * 8 - 4);
+    if (fu < 0.1) v -= 26 * (1 - fu / 0.1); if (fv < 0.03) v -= 10;
+    const i = (y * N + x) * 4; im.data[i] = v; im.data[i + 1] = v + 1; im.data[i + 2] = v + 4; im.data[i + 3] = 255;
+  }
+  g.putImageData(im, 0, 0);
+  for (let k = 0; k < 70; k++) { g.fillStyle = r() < 0.7 ? 'rgba(196,186,70,.85)' : 'rgba(150,150,130,.7)'; g.beginPath(); g.arc(r() * N, r() * N, 1 + r() * 2.2, 0, 7); g.fill(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(ru, rv); t.anisotropy = 4; return t;
+}
+// baksteen met voegen
+function brickTex(base, ru, rv) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 256; const g = c.getContext('2d'), r = rnd(base & 0xffff);
+  g.fillStyle = '#7a5a4a'; g.fillRect(0, 0, 256, 256);
+  const bh = 16, bw = 52, col = { r: ((base >> 16) & 255) / 255, g: ((base >> 8) & 255) / 255, b: (base & 255) / 255 };
+  for (let row = 0; row < 256 / bh; row++) for (let i = -1; i < 6; i++) {
+    const x = i * bw + (row % 2 ? bw / 2 : 0), k = 0.82 + r() * 0.3;
+    g.fillStyle = `rgb(${col.r * 255 * k | 0},${col.g * 255 * k | 0},${col.b * 255 * k | 0})`;
+    g.fillRect(x + 1, row * bh + 1, bw - 2, bh - 2);
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(ru, rv); t.anisotropy = 4; return t;
+}
+
+function box(w, h, d, x, y, z, m, g, shadow = true) {
+  const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+  o.position.set(x, y, z); o.castShadow = shadow; o.receiveShadow = true; g.add(o); return o;
+}
+function wall(x1, z1, x2, z2, h, m, g, y0 = 0, t = 0.25) {
+  if (z1 === z2) return box(Math.abs(x2 - x1) + t, h, t, (x1 + x2) / 2, y0 + h / 2, z1, m, g);
+  return box(t, h, Math.abs(z2 - z1) + t, x1, y0 + h / 2, (z1 + z2) / 2, m, g);
+}
+
+// Ruimtes (lokale coördinaten van het huis): middelpunt voor de lamp
+export const ROOMS = {
+  woonkamer: { f: 0, x: 0, z: 0, w: 4.92, d: 4.27 },
+  entree: { f: 0, x: 4.92, z: 0, w: 0.96, d: 2.43 },
+  keuken: { f: 0, x: 3.68, z: 4.27, w: 2.2, d: 4.23 },
+  badkamer: { f: 0, x: 3.68, z: 8.5, w: 2.2, d: 1.1 },
+  berging: { f: 0, x: 1.3, z: 7.87, w: 2.2, d: 1.73 },
+  kantoor: { f: 1, x: 0, z: 0, w: 2.31, d: 4.27 },
+  overloop: { f: 1, x: 2.39, z: 3.18, w: 1.15, d: 1.07 },
+  slaapkamer: { f: 1, x: 2.39, z: 0, w: 3.45, d: 3.12 },
+};
+
+export function buildHouse() {
+  const root = new THREE.Group();
+  // Zelfde plaatsing als het eigen model: straat op het noorden (-z), tuin op het zuiden (+z), gespiegeld in x.
+  const H = new THREE.Group(); H.position.set(2.94, 0, -4.8); H.scale.x = -1; root.add(H);
+  const D = 4.27, EAVE = 3.2, RID = 6.6;
+  const mat = {
+    brick: M(0xffffff, { map: brickTex(0x9a5236, 3, 2.2) }), brick2: M(0xffffff, { map: brickTex(0x86452d, 2, 2.2) }), // baksteenrood
+    render: M(0xe8e6e1), roof: M(0xffffff, { roughness: 0.92 }), frame: M(0xf4f3ef), pave: M(0x6d6259), road: M(0x2b2d31, { roughness: 0.95 }),
+    tilesG: M(0x45484c, { roughness: 0.95 }), wood: M(0x7a5638), slab: M(0x3a3530), tile: M(0xffffff, { roughness: 0.9 }),
+    panel: new THREE.MeshStandardMaterial({ color: 0x0f1422, roughness: 0.28, metalness: 0.55, emissive: 0x3b82f6, emissiveIntensity: 0 }),
+  };
+  const out = { root, H, rooms: {}, wins: {}, panels: [], mat, neighbour: null, lamps: {} };
+
+  // ---- straat, stoep en tuin (zoals in het eigen model) ----
+  const S = new THREE.Group(); H.add(S);
+  box(9.3, 0.06, 2.6, 2.87, 0.03, -1.5, mat.pave, S, false);
+  box(1.3, 0.05, 9.6, -0.65, 0.025, 4.8, mat.tilesG, S, false); // eigen zijpad langs het huis naar de tuin
+  box(4.98, 0.05, 5.33, 1.19, 0.025, 6.93, mat.tilesG, S, false); // achtertuin: tegels
+  for (let i = 0; i < 13; i++) box(0.02, 0.051, 5.33, -1.1 + 0.4 * i, 0.025, 6.93, M(0x34373a), S, false);
+  for (let i = 0; i < 3; i++) box(0.02, 0.051, 4.27, -1.1 + 0.4 * i, 0.025, 2.13, M(0x34373a), S, false);
+  const tuinmuur = box(0.24, 1.9, 9.7, -1.42, 0.95, 4.75, M(0xe4e1da), S); // witgeschilderde tuinmuur, buitenkant zijpad
+  { const gp = M(0x2f5a3a); box(1.2, 1.85, 0.07, -0.68, 0.95, -0.05, gp, S);
+    const kl = M(0xcfd2d4, { metalness: 0.7, roughness: 0.3 });
+    for (const z of [-0.1, 0]) { box(0.05, 0.2, 0.02, -0.22, 1.05, z, kl, S, false); box(0.03, 0.03, 0.14, -0.22, 1.1, z + (z < 0 ? -0.06 : 0.06), kl, S, false); box(0.14, 0.03, 0.03, -0.28, 1.1, z + (z < 0 ? -0.12 : 0.12), kl, S, false); } } // groene poortdeur voor
+  box(2.6, 1.9, 0.08, 0, 0.95, 9.62, M(0x3d5a37), S); // groene poort achter
+  // groenstrook achter de tuin (deels van ons)
+  box(9, 0.04, 5.6, 2.94, 0.02, 12.4, M(0x4b6b35, { roughness: 1 }), S, false);
+  box(5.88, 0.05, 2.8, 2.94, 0.03, 11.0, M(0x56793c, { roughness: 1 }), S, false);
+  { const sh = M(0x5d7440, { roughness: 1 }), br = M(0x7a5a3c, { roughness: 1 }), tr = M(0x6b5a4a);
+    const P = [[-0.6, 11.2, 0.45], [0.9, 12.3, 0.55], [2.2, 10.8, 0.35], [3.3, 13.0, 0.6], [4.6, 11.4, 0.45], [5.7, 12.6, 0.5], [6.8, 11.0, 0.55], [2.0, 14.3, 0.6], [4.8, 14.4, 0.7], [-0.2, 14.0, 0.6], [7.3, 13.8, 0.55]];
+    P.forEach(([x, z, r], i) => { const o = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 10), i % 3 ? sh : br); o.position.set(x, r * 0.75, z); o.scale.y = 0.85; o.castShadow = true; o.receiveShadow = true; S.add(o); });
+    [[1.2, 12.9], [4.0, 13.4], [6.2, 11.2]].forEach(([x, z]) => {
+      box(0.12, 3.2, 0.12, x, 1.6, z, tr, S);
+      const c = new THREE.Mesh(new THREE.SphereGeometry(0.8, 14, 10), M(0x6e6a55, { transparent: true, opacity: 0.35, roughness: 1, depthWrite: false }));
+      c.position.set(x, 3.4, z); S.add(c);
+    }); }
+  // picknickbank bij het huis
+  { const pw = M(0x8f8576, { roughness: 1 }); box(1.8, 0.06, 0.7, 1.55, 0.74, 5.55, pw, S); box(1.8, 0.05, 0.28, 1.55, 0.45, 5.0, pw, S); box(1.8, 0.05, 0.28, 1.55, 0.45, 6.1, pw, S);
+    for (const x of [0.85, 2.25]) for (const z of [5.25, 5.85]) box(0.07, 0.74, 0.07, x, 0.37, z, pw, S); }
+  // containers in een rij tegen de achterwand, met de rug tegen het schuurtje
+  { const body = M(0x2f3336, { roughness: 0.6 }); [[1.0, 8.6, 0x3f8a4a], [1.0, 9.25, 0xe0642a]].forEach(([x, z, c]) => { box(0.58, 1.0, 0.6, x, 0.5, z, body, S); box(0.62, 0.06, 0.66, x, 1.03, z, M(c), S); }); }
+  // twee fietsen tegen de tuinmuur
+  { const bk = M(0x18191b, { metalness: 0.4, roughness: 0.5 }); [[-0.95, 8.2], [-0.65, 8.05]].forEach(([x, z]) => {
+      for (const dz of [-0.52, 0.52]) { const w = new THREE.Mesh(new THREE.TorusGeometry(0.33, 0.025, 6, 24), bk); w.position.set(x, 0.35, z + dz); w.rotation.y = Math.PI / 2; S.add(w); }
+      box(0.03, 0.04, 0.9, x, 0.62, z, bk, S); box(0.03, 0.5, 0.03, x, 0.55, z - 0.2, bk, S); box(0.05, 0.04, 0.25, x, 0.84, z - 0.22, bk, S); box(0.4, 0.03, 0.03, x, 0.92, z + 0.48, bk, S); }); }
+  // potten en struik langs de muur
+  { const pots = [[-1.0, 6.6, 0.22, M(0x2a4f8a)], [-0.95, 7.05, 0.16, M(0xa0623e)], [-1.05, 6.2, 0.14, M(0xd8d2c8)]];
+    pots.forEach(([x, z, r, m]) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 0.8, r * 1.4, 14), m); o.position.set(x, r * 0.7, z); o.castShadow = true; S.add(o); });
+    const b = new THREE.Mesh(new THREE.SphereGeometry(0.5, 10, 8), M(0xa5582c, { roughness: 1 })); b.position.set(-0.85, 1.0, 7.0); b.scale.set(0.8, 1.2, 0.8); b.castShadow = true; S.add(b); }
+
+  // lichtsnoer: één driehoek van de hoek van het huis naar het dak van de berging
+  const BULB = new THREE.MeshStandardMaterial({ color: 0xfff2d0, emissive: 0xffc36b, emissiveIntensity: 0 });
+  { const pts = [[-0.05, 2.5, 4.4], [1.35, 2.42, 7.9], [3.45, 2.42, 7.9], [-0.05, 2.5, 4.4]];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = new THREE.Vector3(...pts[i]), b = new THREE.Vector3(...pts[i + 1]);
+      const crv = new THREE.QuadraticBezierCurve3(a, a.clone().lerp(b, 0.5).add(new THREE.Vector3(0, -0.3, 0)), b);
+      S.add(new THREE.Mesh(new THREE.TubeGeometry(crv, 16, 0.008, 4, false), M(0x111111)));
+      for (let k = 1; k < 6; k++) { const p = crv.getPoint(k / 6); const o = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), BULB); o.position.copy(p).add(new THREE.Vector3(0, -0.06, 0)); S.add(o); }
+    } }
+  const tuinLight = new THREE.PointLight(0xffc36b, 0, 7, 1.6); tuinLight.position.set(1.6, 2.0, 6.7); H.add(tuinLight);
+  out.lamps.tuin = { mat: BULB, light: tuinLight, base: 5 };
+  // buitenlamp bij de voordeur
+  const VLAMP = new THREE.MeshStandardMaterial({ color: 0xfff2d0, emissive: 0xffc36b, emissiveIntensity: 0 });
+  box(0.16, 0.24, 0.12, 4.82, 2.05, -0.24, VLAMP, H, false); box(0.18, 0.04, 0.14, 4.82, 2.19, -0.24, M(0x1a1a1a), H, false);
+  const voorLight = new THREE.PointLight(0xffc36b, 0, 5, 1.6); voorLight.position.set(4.85, 1.9, -0.9); H.add(voorLight);
+  out.lamps.voordeur = { mat: VLAMP, light: voorLight, base: 4 };
+
+  // ---- huis ----
+  const G = new THREE.Group(); H.add(G);
+  box(5.88, 0.12, 4.27, 2.94, 0.0, 2.13, mat.slab, G, false); box(2.2, 0.12, 5.33, 4.78, 0.0, 6.93, mat.slab, G, false);
+  wall(0, 0, 5.88, 0, EAVE, mat.brick, G); const wBack = wall(0, D, 3.68, D, EAVE, mat.brick, G); const wEast = wall(0, 0, 0, D, EAVE, mat.brick, G); wall(5.88, 0, 5.88, D, EAVE, mat.brick2, G);
+  // uitbouw (keuken + badkamer) met lessenaarsdak
+  const uEast = wall(3.68, D, 3.68, 9.6, 2.5, mat.render, G); wall(5.88, D, 5.88, 9.6, 3.2, mat.brick2, G); const uBack = wall(3.68, 9.6, 5.88, 9.6, 2.5, mat.render, G);
+  const uRoof = box(2.7, 0.12, 5.6, 4.7, 2.88, 6.93, mat.tile, G); uRoof.rotation.z = 0.29; const uGutter = box(0.12, 0.12, 5.6, 3.42, 2.48, 6.93, mat.frame, G, false);
+  // schuurtje
+  box(2.2, 2.3, 1.73, 2.4, 1.15, 8.73, M(0xa8a398, { roughness: 1 }), G); box(2.36, 0.1, 1.9, 2.4, 2.35, 8.73, M(0x3a332e), G);
+  box(2.4, 0.04, 1.94, 2.4, 2.41, 8.73, M(0xb9bec2, { metalness: 0.5, roughness: 0.4 }), G, false);
+  box(0.85, 2.0, 0.05, 3.0, 1.0, 7.85, M(0x141414), G, false);
+  { const m = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.07, 6, 20), M(0xb59a72)); m.position.set(1.95, 1.55, 7.84); G.add(m); }
+
+  // zadeldak met puntgevels voor en achter
+  const gs = new THREE.Shape([[0, 2.75], [5.88, 2.75], [5.88, EAVE], [2.94, RID], [0, EAVE]].map((p) => new THREE.Vector2(p[0], p[1])));
+  const gables = []; for (const z of [-0.125, D - 0.125]) { const g = new THREE.Mesh(new THREE.ExtrudeGeometry(gs, { depth: 0.25, bevelEnabled: false }), mat.brick); g.position.z = z; g.castShadow = g.receiveShadow = true; G.add(g); gables.push(g); }
+  const ang = Math.atan2(RID - EAVE + 0.25, 2.94 + 0.35), L = Math.hypot(RID - EAVE + 0.25, 3.29), RD = D + 0.7;
+  mat.roof.map = tileTex(L, RD / 0.9); mat.tile.map = tileTex(2.7, 5.6 / 0.9);
+  function slope(left, parent, m = mat.roof) {
+    const g = new THREE.Group(); g.position.set(left ? (2.94 - 0.35) / 2 : (2.94 + 6.23) / 2, (EAVE - 0.25 + RID) / 2 + 0.05, D / 2); g.rotation.z = left ? ang : -ang;
+    box(L, 0.14, RD, 0, 0, 0, m, g); for (const z of [-RD / 2, RD / 2]) box(L, 0.32, 0.07, 0, -0.08, z, mat.frame, g);
+    parent.add(g); return g;
+  }
+  const ls = slope(true, G), rs = slope(false, G);
+  const ridgeM = M(0x7c4a33, { roughness: 1 });
+  const ridge = (p) => { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, RD, 10, 1, false, 0, Math.PI), ridgeM); r.rotation.x = Math.PI / 2; r.rotation.y = Math.PI / 2; r.position.set(2.94, RID + 0.12, D / 2); r.castShadow = true; p.add(r); };
+  ridge(G);
+  const skyGlass = M(0x1c2632, { roughness: 0.15, metalness: 0.4 });
+  box(0.75, 0.05, 0.45, 0.2, 0.1, -1.5, skyGlass, ls); box(0.75, 0.05, 0.45, -0.32, 0.1, 0.27, skyGlass, rs); // dakramen
+  box(0.1, 1.3, 0.08, 2.94, 5.75, -0.36, mat.frame, G); box(1.7, 0.1, 0.08, 2.94, 5.35, -0.36, mat.frame, G); // sierspant
+  const chimney = box(0.45, 1.6, 0.45, 2.53, 6.2, 0.4, M(0x5a3426), G); // schoorsteen
+  const dk1 = box(1.3, 1.35, 1.47, 0.85, 3.95, 2.4, mat.render, G), dk2 = box(1.5, 0.12, 1.7, 0.8, 4.68, 2.4, M(0x2c2f34), G); // dakkapel
+  // zonnepanelen: 4 x 430 Wp, staand naast elkaar
+  for (let i = 0; i < 4; i++) {
+    const p = box(1.72, 0.05, 1.11, -1.55, 0.11, (i - 1.5) * 1.14, mat.panel, rs);
+    for (const dx of [-0.43, 0, 0.43]) box(0.012, 0.052, 1.08, -1.55 + dx, 0.115, (i - 1.5) * 1.14, M(0x3a4352, { metalness: 0.6 }), rs, false);
+    out.panels.push(p);
+  }
+
+  // ramen: gloeien als er in die ruimte licht aan is
+  const WG = new THREE.Group(); H.add(WG);
+  const WIN = [];
+  const win = (room, x, y, z, w, h, axis) => {
+    const m = new THREE.MeshStandardMaterial({ color: 0x1c2632, roughness: 0.2, metalness: 0.3, emissive: 0xffb35c, emissiveIntensity: 0 });
+    const fw = axis === 'z' ? [w + 0.14, h + 0.14, 0.05] : [0.05, h + 0.14, w + 0.14], gw = axis === 'z' ? [w, h, 0.07] : [0.07, h, w];
+    const fr = box(...fw, x, y, z, mat.frame, WG, false), gl = box(...gw, x, y, z, m, WG, false);
+    (out.wins[room] = out.wins[room] || []).push(m); const wi = { room, m, gl, fr }; WIN.push(wi); return wi;
+  };
+  const YEL = M(0xd9a53a);
+  win('woonkamer', 1.43, 1.6, -0.14, 1.13, 1.55, 'z'); win('woonkamer', 3.17, 1.6, -0.14, 0.96, 1.55, 'z');
+  for (const x of [0.95, 1.43, 1.9, 2.75, 3.17, 3.6]) box(0.16, 0.3, 0.04, x, 2.62, -0.15, YEL, WG, false);
+  box(0.8, 2.15, 0.07, 5.42, 1.08, -0.15, M(0x1f4a3a), WG, false); win('entree', 5.42, 2.45, -0.14, 0.8, 0.4, 'z'); // voordeur + bovenlicht
+  win('slaapkamer', 2.94, 4.0, -0.14, 0.6, 1.15, 'z'); // gevelraam voor
+  win('overloop', 2.66, 4.0, D + 0.14, 0.4, 0.7, 'z'); // gevelraam achter
+  win('woonkamer', 1.88, 1.5, D + 0.14, 1.45, 1.3, 'z');
+  // bamboe rolgordijnen woonkamer (2x voor, 1x achter): boven en onder open
+  const bambooTex = (() => { const c = document.createElement('canvas'); c.width = 128; c.height = 256; const g = c.getContext('2d'), r = rnd(5);
+    for (let y = 0; y < 256; y += 4) { const l = 48 + r() * 14; g.fillStyle = `hsl(${32 + r() * 6},${48 + r() * 12}%,${l}%)`; g.fillRect(0, y, 128, 3); g.fillStyle = 'rgba(60,35,15,.55)'; g.fillRect(0, y + 3, 128, 1); }
+    g.fillStyle = 'rgba(70,45,20,.35)'; for (const x of [30, 98]) g.fillRect(x, 0, 2, 256);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; })();
+  const blind = (x, yc, h, face, w, dir, wi) => {
+    const y0 = yc - h / 2, top = h * 0.34, bot = h * 0.14, bh = h - top - bot, cy = y0 + bot + bh / 2;
+    wi.fr.visible = false; const fz = face + dir * 0.03;
+    box(w + 0.14, 0.07, 0.06, x, yc + h / 2 + 0.035, fz, mat.frame, WG, false); box(w + 0.14, 0.07, 0.06, x, yc - h / 2 - 0.035, fz, mat.frame, WG, false);
+    box(0.07, h, 0.06, x - w / 2 - 0.035, yc, fz, mat.frame, WG, false); box(0.07, h, 0.06, x + w / 2 + 0.035, yc, fz, mat.frame, WG, false);
+    wi.gl.position.z = face + dir * 0.004; wi.gl.scale.z = 0.1;
+    const t = bambooTex.clone(); t.needsUpdate = true; t.repeat.set(1, bh / 0.5);
+    const m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.95, emissive: 0xffb35c, emissiveMap: t, emissiveIntensity: 0 });
+    out.wins[wi.room].push(m);
+    box(w, bh, 0.012, x, cy, face + dir * 0.016, m, WG, false);
+    box(w, 0.04, 0.02, x, cy + bh / 2, face + dir * 0.02, M(0x8a6436), WG, false); box(w, 0.03, 0.02, x, cy - bh / 2, face + dir * 0.02, M(0x8a6436), WG, false);
+    box(w, h, 0.01, x, yc, face + dir * 0.05, new THREE.MeshStandardMaterial({ color: 0xa9c2d6, transparent: true, opacity: 0.18, roughness: 0.05, metalness: 0.3, depthWrite: false }), WG, false);
+  };
+  const WK = WIN.filter((w) => w.room === 'woonkamer');
+  blind(1.43, 1.6, 1.55, -0.125, 1.13, -1, WK[0]); blind(3.17, 1.6, 1.55, -0.125, 0.96, -1, WK[1]); blind(1.88, 1.5, 1.3, D + 0.125, 1.45, 1, WK[2]);
+  win('keuken', 3.53, 1.08, 5.0, 0.8, 2.05, 'x'); win('keuken', 3.53, 1.6, 6.72, 0.95, 1.0, 'x');
+  win('kantoor', 0.18, 3.95, 2.4, 1.1, 0.85, 'x'); // dakkapel
+
+  // ---- opengewerkte 'binnen'-weergave: oostgevel, oostelijk dakvlak en dak van de uitbouw eraf ----
+  const inter = buildInterior(H, D);
+  const hide = [wEast, uEast, uRoof, uGutter, gables[1], ls, chimney, dk1, dk2];
+  WG.children.forEach((o) => { const p = o.position; if (p.z > D - 0.3 || (p.z > 0 && p.x > 3.4 && p.x < 3.7) || (p.x < 0.4 && p.y > 3)) hide.push(o); });
+  const low = [[wBack, 1.0], [uBack, 1.0], [tuinmuur, 0.6]];
+  low.forEach(([o]) => { o.userData.h0 = o.scale.y; o.userData.y0 = o.position.y; });
+  out.interior = inter;
+  out.setInterior = (on) => {
+    hide.forEach((o) => { o.visible = !on; });
+    low.forEach(([o, h]) => { const full = o.geometry.parameters.height; o.scale.y = on ? h / full : 1; o.position.y = on ? h / 2 : o.userData.y0; });
+    inter.group.visible = on;
+  };
+
+  // lampen per ruimte (binnen)
+  for (const [id, r] of Object.entries(ROOMS)) {
+    const p = new THREE.PointLight(0xffb867, 0, 6, 1.8); p.position.set(r.x + r.w / 2, (r.f ? 2.75 : 0) + 1.6, r.z + r.d / 2); H.add(p);
+    out.rooms[id] = { light: p, base: id === 'berging' ? 3 : 5 };
+  }
+
+  // Oriëntatie zonnepanelen (wereld): dakvlak op het westen, helling in graden
+  out.panelTilt = (ang * 180) / Math.PI; // ~48°
+  out.panelAzimuth = 270;
+  return out;
+}
+
+// Wereld-coördinaten (na plaatsing van H): huis x -2,9..2,9, straat z ≈ -9, tuin tot z ≈ 5, groenstrook tot z ≈ 9.
+export const BOUNDS = { x0: -4.55, x1: 4.75, z0: -7.75, z1: 10.4 };

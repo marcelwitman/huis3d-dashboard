@@ -1,0 +1,199 @@
+// 3D scene: ons huis als maquette op een diorama-sokkel.
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { buildHouse, BOUNDS, ROOMS } from './house.js';
+
+function rnd(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
+function grassTex() {
+  const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d'), r = rnd(3);
+  g.fillStyle = '#62754a'; g.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 5000; i++) { g.fillStyle = `rgba(${75 + r() * 55 | 0},${98 + r() * 45 | 0},${58 + r() * 30 | 0},0.5)`; g.fillRect(r() * 512, r() * 512, 2 + r() * 3, 2 + r() * 3); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 4); return t;
+}
+
+const SCALE = 1.5; // maquette iets opgeschaald zodat camera en schaduwen goed passen
+
+// Camera-standpunten (wereld, na schaal). Straat = noord (-z), tuin = zuid (+z), panelen op het westen (-x).
+const VIEWS = {
+  house: { pos: [14, 40, 42], target: [0, 1.6, 1.2] },      // tuinzijde (zelfde standpunt als het eigen model)
+  garden: { pos: [14, 40, 42], target: [0, 1.6, 1.2] },
+  street: { pos: [19.5, 13.5, -31.5], target: [0, 4.2, -3] }, // straatzijde
+  solar: { pos: [-38, 32, 6], target: [0, 4.2, -2.5] },     // zonnedak (westelijk dakvlak)
+  top: { pos: [2, 46, 10], target: [0, 0, 0] },
+  interior: { pos: [27, 27, 17], target: [-0.6, 2.2, -0.8] },   // opengewerkt, van oost/zuidoost
+};
+
+export class HouseScene {
+  constructor(container) {
+    this.container = container;
+    this.solarLevel = 0; this.night = false; this.view = 'house'; this._anim = null; this._running = false;
+    this.levels = {};
+
+    const r = this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    r.outputColorSpace = THREE.SRGBColorSpace;
+    r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05;
+    r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(r.domElement); r.domElement.style.display = 'block';
+
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(32, 1, 0.5, 400);
+    const c = this.controls = new OrbitControls(this.camera, r.domElement);
+    c.enableDamping = true; c.dampingFactor = 0.08; c.minDistance = 14; c.maxDistance = 80;
+    c.maxPolarAngle = Math.PI * 0.47; c.enablePan = false; c.autoRotateSpeed = 0.35;
+    c.addEventListener('start', () => { this._userTs = performance.now(); c.autoRotate = false; });
+
+    const pm = new THREE.PMREMGenerator(r);
+    this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose();
+    this.scene.environmentIntensity = 0.45;
+
+    this.hemi = new THREE.HemisphereLight(0xdfe8ff, 0x4a3a28, 1.1); this.scene.add(this.hemi);
+    const s = this.sun = new THREE.DirectionalLight(0xfff0d8, 2.4);
+    s.position.set(14, 30, 22); s.castShadow = true; s.shadow.mapSize.set(2048, 2048);
+    Object.assign(s.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22, near: 1, far: 100 });
+    s.shadow.bias = -0.0004; s.shadow.normalBias = 0.03; this.scene.add(s); this.scene.add(s.target);
+
+    this._buildWorld();
+    this.setNight(false);
+    this.setView('house', true);
+    this._ro = new ResizeObserver(() => this.resize()); this._ro.observe(container); this.resize();
+  }
+
+  _buildWorld() {
+    const W = this.world = new THREE.Group(); W.scale.setScalar(SCALE); this.scene.add(W);
+    // sokkel
+    const b = BOUNDS, w = b.x1 - b.x0 + 0.6, d = b.z1 - b.z0 + 0.6, cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
+    const plinth = new THREE.Mesh(new RoundedBoxGeometry(w + 1.2, 1.1, d + 1.2, 6, 0.5), new THREE.MeshStandardMaterial({ color: 0xe9ecf1, roughness: 0.55 }));
+    plinth.position.set(cx, -0.85, cz); plinth.receiveShadow = true; W.add(plinth);
+    const soil = new THREE.Mesh(new RoundedBoxGeometry(w + 0.2, 0.55, d + 0.2, 4, 0.2), new THREE.MeshStandardMaterial({ color: 0x5a4332, roughness: 1 }));
+    soil.position.set(cx, -0.27, cz); W.add(soil);
+    const grass = new THREE.Mesh(new RoundedBoxGeometry(w, 0.1, d, 3, 0.05), new THREE.MeshStandardMaterial({ color: 0x3a3e43, roughness: 0.95 }));
+    grass.position.set(cx, -0.05, cz); grass.receiveShadow = true; W.add(grass);
+
+    const h = this.house = buildHouse(); W.add(h.root);
+    h.root.traverse((o) => { if (o.isMesh && o.material && !o.material.userData.cloned) { /* gedeelde materialen blijven gedeeld */ } });
+  }
+
+  // ---------- publieke API ----------
+  setNight(night) {
+    this.night = night;
+    this.hemi.intensity = night ? 0.22 : 1.1; this.hemi.color.set(night ? 0x5a6a99 : 0xdfe8ff);
+    this.sun.intensity = night ? 0.3 : 2.4; this.sun.color.set(night ? 0x8aa0ff : 0xfff0d8);
+    this.renderer.toneMappingExposure = night ? 1.3 : 1.05;
+    this.scene.environmentIntensity = night ? 0.1 : 0.45;
+    this._applyLights();
+  }
+
+  // Zon op de echte plek zetten (azimut vanaf noord, hoogte in graden)
+  setSunPosition(az, alt) {
+    if (az == null || alt == null) return;
+    const a = (az * Math.PI) / 180, e = (Math.max(alt, 8) * Math.PI) / 180;
+    const v = new THREE.Vector3(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e));
+    this.sun.position.copy(v.multiplyScalar(45));
+  }
+
+  // levels: { ruimte|tuin|voordeur: 0..1 }
+  setRoomLights(levels) { this.levels = levels || {}; this._applyLights(); }
+  _applyLights() {
+    const h = this.house; if (!h) return;
+    const f = this.night ? 1 : 0.3, lv = this.levels, I = this.interior;
+    for (const [id, r] of Object.entries(h.rooms)) r.light.intensity = (lv[id] || 0) * r.base * f * (I ? 1.6 : 1) + (I ? (this.night ? 1.2 : 0.5) : 0);
+    for (const [id, mats] of Object.entries(h.interior?.lamps || {})) for (const m of mats) m.emissiveIntensity = 0.1 + (lv[id] || 0) * 2.2;
+    for (const [id, mats] of Object.entries(h.wins)) for (const m of mats) m.emissiveIntensity = (lv[id] || 0) * (this.night ? 1.6 : 0.25);
+    for (const [id, l] of Object.entries(h.lamps)) {
+      const v = lv[id] || 0;
+      l.mat.emissiveIntensity = v * (this.night ? 3 : 0.8);
+      l.light.intensity = v * l.base * f;
+    }
+  }
+
+  // opengewerkte weergave aan/uit
+  setInterior(on) {
+    this.interior = !!on;
+    this.house.setInterior?.(this.interior);
+    this._applyLights();
+  }
+
+  // schermposities van de kamers (voor labels), in px t.o.v. het canvas
+  projectRooms() {
+    const out = [], W = this.container.clientWidth, Hh = this.container.clientHeight;
+    this.house.H.updateMatrixWorld(true);
+    for (const [id, r] of Object.entries(ROOMS)) {
+      const v = new THREE.Vector3(r.x + r.w / 2, (r.f ? 2.75 : 0) + 1.0, r.z + r.d / 2);
+      this.house.H.localToWorld(v); v.project(this.camera);
+      out.push({ id, x: (v.x * 0.5 + 0.5) * W, y: (-v.y * 0.5 + 0.5) * Hh, visible: v.z < 1, floor: r.f });
+    }
+    return out;
+  }
+
+  setSolar(level) { this.solarLevel = Math.max(0, Math.min(1, level || 0)); }
+
+  // 'solid' | 'ghost' | 'hidden'
+  setNeighbour(mode = 'solid') { this._nbMode = mode; this._applyNeighbour(); }
+  _applyNeighbour() {
+    let mode = this._nbMode || 'solid';
+    if (this.view === 'solar' && mode === 'solid') mode = 'ghost';
+    const NB = this.house?.neighbour; if (!NB) return;
+    NB.visible = mode !== 'hidden';
+    NB.traverse((o) => {
+      if (!o.isMesh) return;
+      if (!o.userData.ownMat) { o.material = o.material.clone(); o.userData.ownMat = true; }
+      const m = o.material; m.transparent = mode === 'ghost'; m.opacity = mode === 'ghost' ? 0.22 : 1; m.depthWrite = mode !== 'ghost';
+      o.castShadow = mode !== 'hidden'; m.needsUpdate = true;
+    });
+  }
+
+  setView(view, instant) {
+    this.view = view;
+    // op de zonne-slide het buurhuis doorzichtig maken, anders staat het voor de panelen
+    this._applyNeighbour();
+    const v = VIEWS[view] || VIEWS.house;
+    const to = { pos: new THREE.Vector3(...v.pos), target: new THREE.Vector3(...v.target) };
+    if (instant) { this.camera.position.copy(to.pos); this.controls.target.copy(to.target); this._anim = null; return; }
+    this._anim = { t0: performance.now(), dur: 1400, from: { pos: this.camera.position.clone(), target: this.controls.target.clone() }, to };
+  }
+
+  setAutoRotate(on) { this._autoRotate = on; this.controls.autoRotate = on; }
+
+  resize() {
+    const w = this.container.clientWidth, h = this.container.clientHeight;
+    if (!w || !h) return;
+    this.renderer.setSize(w, h, false);
+    this.renderer.domElement.style.width = w + 'px'; this.renderer.domElement.style.height = h + 'px';
+    this.camera.aspect = w / h;
+    this.camera.fov = w / h < 1 ? 30 / Math.max(0.55, w / h) : 32;
+    this.camera.updateProjectionMatrix();
+    this.renderOnce();
+  }
+
+  start() {
+    if (this._running) return; this._running = true;
+    const loop = (t) => { if (!this._running) return; this._raf = requestAnimationFrame(loop); this._tick(t); };
+    this._raf = requestAnimationFrame(loop);
+  }
+  stop() { this._running = false; cancelAnimationFrame(this._raf); }
+
+  _tick(t) {
+    if (this._anim) {
+      const a = this._anim, k = Math.min(1, (t - a.t0) / a.dur), e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+      this.camera.position.lerpVectors(a.from.pos, a.to.pos, e);
+      this.controls.target.lerpVectors(a.from.target, a.to.target, e);
+      if (k >= 1) this._anim = null;
+    }
+    if (this._autoRotate && !this.controls.autoRotate && this._userTs && t - this._userTs > 15000) this.controls.autoRotate = true;
+    const pulse = 0.75 + 0.25 * Math.sin(t / 600);
+    this.house.mat.panel.emissiveIntensity = this.solarLevel * (this.view === 'solar' ? 0.9 * pulse : 0.25);
+    this.controls.update();
+    this.renderer.render(this.scene, this.camera);
+    this.onFrame?.();
+  }
+  renderOnce() { this.controls.update(); this.renderer.render(this.scene, this.camera); }
+
+  dispose() {
+    this.stop(); this._ro.disconnect(); this.controls.dispose();
+    this.scene.traverse((o) => { o.geometry?.dispose?.(); });
+    this.renderer.dispose(); this.renderer.domElement.remove();
+  }
+}
