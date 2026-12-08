@@ -796,7 +796,7 @@ class FlightsPage extends Page {
     this.el.innerHTML = this.head(c.name || 'Vliegtuigen', '') + `
       <div class="grid g4">
         ${this.panel('s2 fnow', `${ico('plane')} Nu boven ons`, `<div class="fnw"><div class="fstage"></div><div class="finfo"></div></div>`, '<span class="fsrc"></span>')}
-        ${this.panel('s2 fradar', `${ico('gauge')} Radar`, `<div class="frw"><svg class="frs" viewBox="-110 -110 220 220"><defs><clipPath id="frc"><circle r="100"/></clipPath><radialGradient id="frbg"><stop offset="0" stop-color="#1d3a2c" stop-opacity=".55"/><stop offset="1" stop-color="#0c1512" stop-opacity=".2"/></radialGradient></defs><g class="frmap"></g><g class="frsw" clip-path="url(#frc)"></g><g class="frdyn"></g></svg><div class="flist"></div></div>`, '<div class="seg frf"><button data-f="1" class="on">Hoorbaar</button><button data-f="0">Alles</button></div>')}
+        ${this.panel('s2 fradar', `${ico('gauge')} Radar`, `<div class="frw"><svg class="frs" viewBox="-110 -110 220 220"><defs><clipPath id="frc"><circle r="100"/></clipPath><radialGradient id="frbg"><stop offset="0" stop-color="#1d3a2c" stop-opacity=".25"/><stop offset="1" stop-color="#0c1512" stop-opacity=".1"/></radialGradient></defs><g class="frmap"></g><g class="frsw" clip-path="url(#frc)"></g><g class="frdyn"></g></svg><div class="flist"></div></div>`, '<div class="seg frf"><button data-f="1" class="on">Hoorbaar</button><button data-f="0">Alles</button></div>')}
         ${this.tile('cnt', 'plane', 'Hoorbaar nu', '#7fc0ff')}
         ${this.tile('today', 'chart', 'Vandaag gehoord', '#ffc857')}
         ${this.tile('low', 'down', 'Laagste vandaag', '#6fdc9a')}
@@ -886,13 +886,9 @@ class FlightsPage extends Page {
     { const d = lon0 - 0.004 - 4.622; if (Math.abs(lat0 - 52.62) < 0.08 && Math.abs(d) < 0.05) coast.forEach((c) => { c[1] += d; }); }
     const cl = line(coast, 10);
     let s = `<g clip-path="url(#frc)"><circle r="100" fill="url(#frbg)"/>
-      <polygon points="${cl} -400,400 -400,-400" fill="rgba(60,130,210,.2)"/>
-      <polyline points="${line(coast.map(([a, b]) => [a, b + 0.03]), 10)}" fill="none" stroke="rgba(230,205,140,.08)" stroke-width="5"/>
-      <polyline points="${cl}" fill="none" stroke="rgba(140,195,255,.45)" stroke-width=".8"/>
-      <polyline points="${line([[52.468, 4.58], [52.47, 4.66], [52.43, 4.75], [52.415, 4.85], [52.38, 4.92]], 6)}" fill="none" stroke="rgba(60,130,210,.35)" stroke-width="1.6"/>`;
-    // plaatsen
-    const towns = [['Egmond-Binnen', 52.597, 4.648, 2], ['Egmond a/d Hoef', 52.617, 4.664, 2], ['Bergen', 52.668, 4.703, 2], ['Heiloo', 52.600, 4.703, 2], ['Alkmaar', 52.632, 4.748, 3], ['Castricum', 52.548, 4.668, 2], ['Beverwijk', 52.487, 4.657, 2], ['IJmuiden', 52.459, 4.616, 2], ['Haarlem', 52.381, 4.637, 3], ['Zaandam', 52.439, 4.826, 2]];
-    for (const [n, a, o, w] of towns) { const [x, y] = m(a, o); if (Math.hypot(x, y) > 96) continue; s += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${w === 3 ? 2.2 : 1.4}" fill="rgba(255,255,255,${w === 1 ? 0.3 : 0.45})"/><text x="${(x + 3).toFixed(1)}" y="${(y + 2.2).toFixed(1)}" class="frt${w === 3 ? ' big' : ''}">${n}</text>`; }
+      <polygon points="${cl} -400,400 -400,-400" fill="rgba(60,130,210,.07)"/>
+      <polyline points="${line(coast.map(([a, b]) => [a, b + 0.03]), 10)}" fill="none" stroke="rgba(230,205,140,.04)" stroke-width="5"/>
+      <polyline points="${line([[52.468, 4.58], [52.47, 4.66], [52.43, 4.75], [52.415, 4.85], [52.38, 4.92]], 6)}" fill="none" stroke="rgba(60,130,210,.18)" stroke-width="1.4"/>`;
     // Schiphol: vergroot ingetekend rond het eigen punt
     const C = m(52.3086, 4.7639), k0 = P.km(52.3086, 4.7639), z = 1.5;
     const sp = (a, o) => { const q = P.km(a, o); return [C[0] + (q[0] - k0[0]) * z, C[1] + (q[1] - k0[1]) * z]; };
@@ -906,17 +902,17 @@ class FlightsPage extends Page {
     s += `${ap}<circle cx="${C[0].toFixed(1)}" cy="${C[1].toFixed(1)}" r="${(5.2 * z).toFixed(1)}" fill="rgba(255,255,255,.07)"/>${rw}<text x="${(C[0] + 10).toFixed(1)}" y="${(C[1] - 3).toFixed(1)}" class="frap">Schiphol</text></g>`;
     // ringen + hoorbaar-zone
     const A = this.aud();
-    s += `<circle r="${rk(A).toFixed(1)}" fill="rgba(255,200,87,.06)" stroke="rgba(255,200,87,.45)" stroke-dasharray="2 2"/><text x="0" y="${(-rk(A) - 2).toFixed(1)}" class="frk mid">hoorbaar</text>`;
+    s += `<circle r="${rk(A).toFixed(1)}" fill="rgba(255,200,87,.035)" stroke="rgba(255,200,87,.25)" stroke-dasharray="2 2"/>`;
     for (const d of [1, 10, 25]) s += `<circle r="${rk(d).toFixed(1)}" fill="none" stroke="rgba(255,255,255,.1)"/><text x="${(rk(d) * 0.7071 + 1.5).toFixed(1)}" y="${(-rk(d) * 0.7071).toFixed(1)}" class="frk">${d} km</text>`;
-    s += `<circle r="100" fill="none" stroke="rgba(120,255,170,.3)"/>
-      ${Array.from({ length: 36 }, (_, i) => { const a = (i * 10 * Math.PI) / 180, l = i % 9 === 0 ? 6 : 3; return `<line x1="${(Math.sin(a) * 100).toFixed(1)}" y1="${(-Math.cos(a) * 100).toFixed(1)}" x2="${(Math.sin(a) * (100 - l)).toFixed(1)}" y2="${(-Math.cos(a) * (100 - l)).toFixed(1)}" stroke="rgba(120,255,170,.35)" stroke-width=".6"/>`; }).join('')}
-      <text x="0" y="-103" class="frn">N</text><text x="-62" y="-22" class="frk">Noordzee</text>
+    s += `<circle r="100" fill="none" stroke="rgba(120,255,170,.15)"/>
+      ${Array.from({ length: 36 }, (_, i) => { const a = (i * 10 * Math.PI) / 180, l = i % 9 === 0 ? 6 : 3; return `<line x1="${(Math.sin(a) * 100).toFixed(1)}" y1="${(-Math.cos(a) * 100).toFixed(1)}" x2="${(Math.sin(a) * (100 - l)).toFixed(1)}" y2="${(-Math.cos(a) * (100 - l)).toFixed(1)}" stroke="rgba(120,255,170,.18)" stroke-width=".6"/>`; }).join('')}
+      <text x="0" y="-103" class="frn">N</text>
       <g class="frhome"><circle r="2.6" fill="#ffc857"/><text x="4" y="-4" class="frt home">Thuis</text></g>`;
     this.el.querySelector('.frmap').innerHTML = s;
     // draaiende radarlijn met nagloeiende staart
     let w = '';
-    for (let i = 0; i < 18; i++) { const a0 = (-(i + 1) * 2.2 * Math.PI) / 180, a1 = (-i * 2.2 * Math.PI) / 180; w += `<path d="M0 0 L${(Math.sin(a0) * 100).toFixed(2)} ${(-Math.cos(a0) * 100).toFixed(2)} A100 100 0 0 1 ${(Math.sin(a1) * 100).toFixed(2)} ${(-Math.cos(a1) * 100).toFixed(2)} Z" fill="rgba(120,255,170,${(0.22 * (1 - i / 18)).toFixed(3)})"/>`; }
-    this.el.querySelector('.frsw').innerHTML = `<g>${w}<line x1="0" y1="0" x2="0" y2="-100" stroke="rgba(160,255,190,.85)" stroke-width="1"/><animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="${this.cfg.sweep_s || 4}s" repeatCount="indefinite"/></g>`;
+    for (let i = 0; i < 18; i++) { const a0 = (-(i + 1) * 2.2 * Math.PI) / 180, a1 = (-i * 2.2 * Math.PI) / 180; w += `<path d="M0 0 L${(Math.sin(a0) * 100).toFixed(2)} ${(-Math.cos(a0) * 100).toFixed(2)} A100 100 0 0 1 ${(Math.sin(a1) * 100).toFixed(2)} ${(-Math.cos(a1) * 100).toFixed(2)} Z" fill="rgba(120,255,170,${(0.09 * (1 - i / 18)).toFixed(3)})"/>`; }
+    this.el.querySelector('.frsw').innerHTML = `<g>${w}<line x1="0" y1="0" x2="0" y2="-100" stroke="rgba(160,255,190,.35)" stroke-width=".7"/><animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="${this.cfg.sweep_s || 9}s" repeatCount="indefinite"/></g>`;
   }
   radar(fl, cur) {
     const P = this.proj(), key = [P.R, P.lat0, P.lon0, this.aud()].join('|');
