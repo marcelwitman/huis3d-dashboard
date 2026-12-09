@@ -211,6 +211,11 @@ export function buildHouse() {
   // uitbouw (keuken + badkamer) met lessenaarsdak
   const uEast = wall(3.68, D, 3.68, 9.6, 2.5, mat.render, G); wall(5.88, D, 5.88, 9.6, 3.2, mat.brick2, G); const uBack = wall(3.68, 9.6, 5.63, 9.6, 2.5, mat.render, G); // stopt tegen de zijgevel (geen overlap = geen geflikker)
   const uRoof = box(2.7, 0.12, 5.6, 4.7, 2.88, 6.93, mat.tile, G); uRoof.rotation.z = 0.29; const uGutter = box(0.13, 0.12, 5.6, 3.42, 2.5, 6.93, M(0xd6d8d6, { roughness: 0.5 }), G, false); // witte goot
+  // witte driehoeken die de uitbouw dichtmaken onder/boven het schuine dak (de muren eronder zijn rechthoekig)
+  const uTri = []; { const k = Math.tan(0.29), yBot = (x) => 2.817 + (x - 4.7) * k - 0.01, yTop = (x) => 2.943 + (x - 4.7) * k;
+    const tri = (pts, z, t) => { const g = new THREE.Mesh(new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y))), { depth: t, bevelEnabled: false }), mat.render); g.position.z = z - t / 2; g.castShadow = g.receiveShadow = true; G.add(g); uTri.push(g); };
+    const xb = 3.68 + (2.5 - yBot(3.68)) / k; tri([[xb, 2.5], [5.755, 2.5], [5.755, yBot(5.755)]], 9.6, 0.25); // achter: boven de achtermuur van de uitbouw
+    const xs = 4.7 + (EAVE - 2.943) / k; tri([[3.805, yTop(3.805) - 0.02], [xs, EAVE], [3.805, EAVE]], D, 0.27); } // voor: tussen het dak en de achtergevel van het huis
   // schuurtje
   // schuurtje van vergrijsd vurenhout, vierkant (2 x 2 m) tegen de uitbouw aan:
   // terraskant (-z): spiegel en deur; zijpadkant (-x): raam met roedes, bakjes en regenpijp (containers ervoor); plat zwart dak
@@ -402,7 +407,7 @@ export function buildHouse() {
 
   // ---- opengewerkte 'binnen'-weergave: oostgevel, oostelijk dakvlak en dak van de uitbouw eraf ----
   const inter = buildInterior(H, D);
-  const hide = [wEast, uEast, uRoof, uGutter, gables[1], ls, chimney, dk1, dk2, ...hideExtra];
+  const hide = [wEast, uEast, uRoof, uGutter, ...uTri, gables[1], ls, chimney, dk1, dk2, ...hideExtra];
   WG.children.forEach((o) => { const p = o.position; if (p.z > D - 0.3 || (p.z > 0 && p.x > 3.4 && p.x < 3.7) || (p.x < 0.4 && p.y > 3)) hide.push(o); });
   const low = [[wBack, 1.0], [uBack, 1.0], [tuinmuur, 0.6]];
   low.forEach(([o]) => { o.userData.h0 = o.scale.y; o.userData.y0 = o.position.y; });

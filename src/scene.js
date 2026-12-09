@@ -305,7 +305,7 @@ export class HouseScene {
       crown.getWorldPosition(p);
       const along = p.clone().sub(cam).dot(d);
       const off = along > 0 && along < len ? p.clone().sub(cam).addScaledVector(d, -along).length() : Infinity;
-      const o = cam.distanceTo(p) < 4 ? 0 : Math.max(0, Math.min(1, (off - 2.4) / 1.6)); // 0 = weg, 1 = gewoon zichtbaar
+      const o = cam.distanceTo(p) < 4 || off < 2.8 ? 0 : 1; // in de weg = direct weg (half doorzichtig oogt als doorkijk)
       for (const m of [crown, trunk]) {
         const mt = m.material, vis = o > 0.1;
         m.visible = vis; if (!vis) continue;
