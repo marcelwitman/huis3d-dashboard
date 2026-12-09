@@ -57,6 +57,7 @@ export class HouseScene {
 
     this._buildWorld();
     this._buildSky();
+    this._buildFlows();
     this.setNight(false);
     this.setView('house', true);
     this._ro = new ResizeObserver(() => this.resize()); this._ro.observe(container); this.resize();
@@ -121,6 +122,61 @@ export class HouseScene {
     // 's nachts komt het (zwakke) licht van de maan
     if (this.night && moon && moon.alt > 0) { const a = (moon.az * Math.PI) / 180, e = (Math.max(moon.alt, 8) * Math.PI) / 180; this.sun.position.set(Math.sin(a) * Math.cos(e) * 45, Math.sin(e) * 45, -Math.cos(a) * Math.cos(e) * 45); this.sun.intensity = 0.15 + 0.45 * Math.sin(Math.PI * moon.phase); }
     else if (this.night) this.sun.intensity = 0.12;
+  }
+
+  // ---------- stroomkabels met bewegende lichtpulsen ----------
+  _flowTex() {
+    const c = document.createElement('canvas'); c.width = 128; c.height = 8; const g = c.getContext('2d');
+    const gr = g.createLinearGradient(0, 0, 128, 0);
+    gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.55, 'rgba(255,255,255,.15)'); gr.addColorStop(0.82, 'rgba(255,255,255,1)'); gr.addColorStop(0.9, 'rgba(255,255,255,.9)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 8);
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+  }
+  _roundPts(pts, r = 0.18) {
+    const out = [pts[0]];
+    for (let i = 1; i < pts.length - 1; i++) {
+      const p = pts[i], a = pts[i - 1].clone().sub(p), b = pts[i + 1].clone().sub(p);
+      out.push(p.clone().add(a.setLength(Math.min(r, a.length() / 2))), p.clone(), p.clone().add(b.setLength(Math.min(r, b.length() / 2))));
+    }
+    out.push(pts[pts.length - 1]); return out;
+  }
+  _buildFlows() {
+    const F = this.house.flows; this.flows = {}; if (!F) return;
+    const mk = (pts, color) => {
+      const curve = new THREE.CatmullRomCurve3(this._roundPts(pts), false, 'centripetal');
+      const len = curve.getLength(), geo = new THREE.TubeGeometry(curve, Math.max(60, Math.round(len * 24)), 0.055, 10, false);
+      const base = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x1b1f26, roughness: 0.5, emissive: color, emissiveIntensity: 0.35, side: THREE.DoubleSide }));
+      const tex = this._flowTex(); tex.repeat.set(Math.max(1, Math.round(len / 0.9)), 1);
+      const glow = new THREE.Mesh(new THREE.TubeGeometry(curve, Math.max(60, Math.round(len * 24)), 0.075, 10, false),
+        new THREE.MeshBasicMaterial({ color, map: tex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
+      const g = new THREE.Group(); g.add(base, glow); g.visible = false; this.house.H.add(g);
+      return { g, tex, speed: 0 };
+    };
+    this.flows.solar = mk(F.solar, 0x34d399);
+    this.flows.grid = mk(F.grid, 0xffc857);
+  }
+  // { solar: W of null, grid: W (negatief = teruglevering) of null }
+  setFlows(v = {}) {
+    const sp = (w) => Math.sign(w) * (0.35 + Math.min(1.8, Math.abs(w) / 900));
+    for (const k of ['solar', 'grid']) {
+      const f = this.flows?.[k]; if (!f) continue;
+      const w = v[k]; f.g.visible = w != null && Math.abs(w) >= 1; f.speed = f.g.visible ? sp(w) : 0;
+    }
+  }
+  // schermpositie (px t.o.v. het canvas) van de kaartjes bij de kabels, plus of die kant naar de camera wijst
+  projectFlows() {
+    const F = this.house.flows; if (!F) return {};
+    const W = this.container.clientWidth, Hh = this.container.clientHeight, out = {};
+    this.house.H.updateMatrixWorld(true);
+    const normals = { solar: new THREE.Vector3(-1, 0.15, 0), grid: new THREE.Vector3(0, 0.7, -1) };
+    for (const k of ['solar', 'grid']) {
+      const f = this.flows?.[k]; if (!f?.g.visible) continue;
+      const v = F[k + 'Label'].clone(); this.house.H.localToWorld(v);
+      const face = normals[k].clone().normalize().dot(this.camera.position.clone().sub(v).normalize());
+      v.project(this.camera);
+      out[k] = { x: (v.x * 0.5 + 0.5) * W, y: (-v.y * 0.5 + 0.5) * Hh, vis: v.z < 1 ? Math.max(0, Math.min(1, face * 3 + 0.4)) : 0 };
+    }
+    return out;
   }
 
   // ---------- publieke API ----------
@@ -232,9 +288,12 @@ export class HouseScene {
     if (this._autoRotate && !this.controls.autoRotate && this._userTs && t - this._userTs > 15000) this.controls.autoRotate = true;
     const pulse = 0.75 + 0.25 * Math.sin(t / 600);
     this.house.mat.panel.emissiveIntensity = this.solarLevel * (this.view === 'solar' ? 0.9 * pulse : 0.25);
+    const dt = this._lt ? Math.min(0.1, (t - this._lt) / 1000) : 0; this._lt = t;
+    for (const f of Object.values(this.flows || {})) if (f.g.visible) f.tex.offset.x -= f.speed * dt;
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
     this.onFrame?.();
+    this.onFlows?.();
   }
   renderOnce() { this.controls.update(); this.renderer.render(this.scene, this.camera); }
 

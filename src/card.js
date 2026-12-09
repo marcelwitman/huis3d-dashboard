@@ -329,6 +329,7 @@ class Huis3dCard extends HTMLElement {
       this._setRotate(saved != null ? saved === '1' : c.auto_rotate !== false, true);
       this._scene.setView(this._viewOf(this._slide), true);
       if (this.isConnected) this._scene.start();
+      this._buildFlowLabels(root.querySelector('.stage'));
     } catch (err) {
       root.querySelector('.stage').innerHTML = `<div class="err">3D kon niet starten: ${esc(err.message)}</div>`;
     }
@@ -750,6 +751,7 @@ class Huis3dCard extends HTMLElement {
     const sp = sun?.attributes.elevation != null ? { alt: sun.attributes.elevation, az: sun.attributes.azimuth } : sunPos(this._now(), so.lat, so.lon);
     this._scene?.setSunPosition(sp.az, sp.alt);
     this._scene?.setSky(sp, moonPos(this._now(), so.lat, so.lon));
+    this._updFlows();
     // lampen per ruimte
     const lv = {};
     for (const [room, ids] of Object.entries(c.lights || {})) {
@@ -811,6 +813,37 @@ class Huis3dCard extends HTMLElement {
     el.querySelector('.area').setAttribute('d', `${line} L${X(ps[ps.length - 1][0]).toFixed(1)} 80 L${X(ps[0][0]).toFixed(1)} 80 Z`);
     const nx = X(+this._now()); const nl = el.querySelector('.now'); nl.setAttribute('x1', nx); nl.setAttribute('x2', nx);
     el.querySelector('.peak').textContent = `piek ${nf(max / 1000, 2)} kW`;
+  }
+
+  // ---------- stroomkabels in 3D: groen = zonnepanelen, geel = net ----------
+  _buildFlowLabels(stage) {
+    stage.querySelectorAll('.flab').forEach((e) => e.remove());
+    this._flab = {};
+    for (const k of ['solar', 'grid']) {
+      const el = document.createElement('div'); el.className = `flab ${k}`;
+      el.innerHTML = '<span class="fdot"></span><span class="ft"><b></b><small></small></span>';
+      stage.appendChild(el); this._flab[k] = el;
+    }
+    this._scene.onFlows = () => {
+      const pos = this._scene.projectFlows();
+      for (const k of ['solar', 'grid']) {
+        const el = this._flab[k], p = pos[k];
+        if (!p || this._inside) { el.style.opacity = '0'; continue; }
+        el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -50%)`;
+        el.style.opacity = String(p.vis);
+      }
+    };
+  }
+  _updFlows() {
+    const c = this._config; if (!this._scene || !this._flab) return;
+    if (c.flows === false) { this._scene.setFlows({}); return; }
+    const fw = (w) => (Math.abs(w) >= 1000 ? `${nf(Math.abs(w) / 1000, 2)} kW` : `${nf(Math.abs(w), 0)} W`);
+    const so = this._idle?.solarNow(), sol = so ? so.w : null;
+    const gid = c.pages?.find((p) => p.type === 'energy')?.power, gv = Number(this._st(gid)?.state), grid = gid && !isNaN(gv) ? gv : null;
+    this._scene.setFlows({ solar: sol, grid });
+    const S = this._flab.solar, G = this._flab.grid;
+    if (sol != null) { S.querySelector('b').textContent = fw(sol); S.querySelector('small').textContent = so.estimate && !so.back ? 'Zon (geschat)' : 'Zonnepanelen'; }
+    if (grid != null) { G.querySelector('b').textContent = fw(grid); G.querySelector('small').textContent = grid < 0 ? 'Naar het net' : 'Van het net'; G.classList.toggle('back', grid < 0); }
   }
 
   // ---------- chips onderaan ----------
@@ -1007,6 +1040,10 @@ nav button.active { color:#fff; background: rgba(255,255,255,.12); box-shadow: 0
 .pt2 { display:flex; flex-direction:column; min-width:0; } .pt2 b { font-size:14px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .pt2 small { font-size:11.5px; opacity:.65; }
 .pp.home small { color:#8fe3b2; opacity:1; }
 nav.io.off { display:none; }
+.flab { position:absolute; left:0; top:0; pointer-events:none; display:flex; align-items:center; gap:7px; padding:4px 11px 4px 8px; border-radius:999px; background: rgba(14,16,20,.72); border:1px solid color-mix(in srgb, var(--fc) 45%, transparent); box-shadow: 0 6px 20px rgba(0,0,0,.3), 0 0 16px color-mix(in srgb, var(--fc) 18%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); opacity:0; transition: opacity .35s; white-space:nowrap; will-change: transform; --fc:#ffc857; }
+.flab.solar { --fc:#34d399; } .flab.grid.back { --fc:#6fdc9a; }
+.flab .fdot { width:7px; height:7px; border-radius:50%; background:var(--fc); box-shadow:0 0 8px var(--fc); animation: chpulse 2.4s ease-in-out infinite; }
+.flab .ft { display:flex; flex-direction:column; line-height:1.15; } .flab b { font-size:12.5px; font-weight:600; font-variant-numeric: tabular-nums; } .flab small { font-size:9.5px; opacity:.6; }
 .labels { position:absolute; inset:0; pointer-events:none; opacity:0; transition: opacity .4s; }
 .inside .labels { opacity:1; }
 .labels svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
