@@ -204,7 +204,7 @@ class Huis3dCard extends HTMLElement {
     this._page = 0;
     this._slide = Math.min(this._slide, config.slides.length - 1);
     this._built = false;
-    if (this.isConnected) this._build();
+    if (this.isConnected) { this._build(); this._fit(); }
   }
 
   async _loadRemote() {
@@ -228,7 +228,7 @@ class Huis3dCard extends HTMLElement {
     this._hass = hass;
     const fid = this._config?.pages?.find((p) => p.type === 'flights')?.entity || 'sensor.flightradar24_current_in_area', fst = hass?.states?.[fid];
     if (fst && fst !== this._fst) { this._fst = fst; logFlights(fst.attributes.flights); }
-    if (!this._built) this._build();
+    if (!this._built) { this._build(); this._fit(); }
     this._update();
     this._pageObj?.update();
     if (!this._fcSubbed) this._subForecast();
@@ -242,19 +242,35 @@ class Huis3dCard extends HTMLElement {
     if (this._built && this._page) this._goPage(this._page, true);
     else this._scene?.start();
     this._clock = setInterval(() => this._tickClock(), 15000);
+    if (!this._onFit) this._onFit = () => this._fit();
+    window.addEventListener('resize', this._onFit); window.visualViewport?.addEventListener('resize', this._onFit);
+    this._fit(); setTimeout(this._onFit, 300); setTimeout(this._onFit, 1500);
   }
   disconnectedCallback() {
     (this._fcUnsub || []).forEach((u) => { try { u(); } catch (e) { /* */ } }); this._fcUnsub = []; this._fcSubbed = false;
     this._scene?.stop();
     this._pageObj?.destroy(); this._pageObj = null;
     clearInterval(this._clock);
+    if (this._onFit) { window.removeEventListener('resize', this._onFit); window.visualViewport?.removeEventListener('resize', this._onFit); }
+  }
+
+  // Kaart precies tot de onderrand van het scherm laten lopen (ook met kiosk-mode zonder header,
+  // en op iPad waar 100vh niet klopt). Een vaste 'height' in de config gaat altijd voor.
+  _fit() {
+    if (!this._built || this._config?.height) return;
+    const root = this.shadowRoot?.querySelector('.root'); if (!root) return;
+    requestAnimationFrame(() => {
+      const top = Math.max(0, root.getBoundingClientRect().top + (window.scrollY || 0));
+      const vh = window.innerHeight || document.documentElement.clientHeight;
+      if (vh > 0) root.style.setProperty('--h', Math.round(vh - top) + 'px');
+    });
   }
 
   // ---------- opbouw ----------
   _build() {
     const c = this._config; if (!c) return;
     this._built = true;
-    const h = c.height || 'calc(100vh - var(--header-height, 56px) - 16px)';
+    const h = c.height || 'calc(100dvh - var(--header-height, 56px))';
     this.shadowRoot.innerHTML = `
       <style>${STYLE}</style>
       <ha-card class="root" style="--h:${esc(h)}">
