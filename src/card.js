@@ -820,7 +820,7 @@ class Huis3dCard extends HTMLElement {
     stage.querySelectorAll('.flab').forEach((e) => e.remove());
     this._flab = {};
     for (const k of ['solar', 'grid']) {
-      const el = document.createElement('div'); el.className = `flab ${k}`;
+      const el = document.createElement('div'); el.className = `flab flab-${k}`;
       el.innerHTML = '<span class="fdot"></span><span class="ft"><b></b><small></small></span>';
       stage.appendChild(el); this._flab[k] = el;
     }
@@ -1051,7 +1051,7 @@ nav button.active { color:#fff; background: rgba(255,255,255,.12); box-shadow: 0
 .pp.home small { color:#8fe3b2; opacity:1; }
 nav.io.off { display:none; }
 .flab { position:absolute; left:0; top:0; pointer-events:none; display:flex; align-items:center; gap:7px; padding:4px 11px 4px 8px; border-radius:999px; background: rgba(14,16,20,.72); border:1px solid color-mix(in srgb, var(--fc) 45%, transparent); box-shadow: 0 6px 20px rgba(0,0,0,.3), 0 0 16px color-mix(in srgb, var(--fc) 18%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); opacity:0; transition: opacity .35s; white-space:nowrap; will-change: transform; --fc:#ffc857; }
-.flab.solar { --fc:#34d399; } .flab.grid.back { --fc:#6fdc9a; }
+.flab.flab-solar { --fc:#34d399; } .flab.flab-grid.back { --fc:#6fdc9a; }
 .flab .fdot { width:7px; height:7px; border-radius:50%; background:var(--fc); box-shadow:0 0 8px var(--fc); animation: chpulse 2.4s ease-in-out infinite; }
 .flab .ft { display:flex; flex-direction:column; line-height:1.15; } .flab b { font-size:12.5px; font-weight:600; font-variant-numeric: tabular-nums; } .flab small { font-size:9.5px; opacity:.6; }
 .labels { position:absolute; inset:0; pointer-events:none; opacity:0; transition: opacity .4s; }
