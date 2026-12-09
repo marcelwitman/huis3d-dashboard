@@ -3,9 +3,10 @@ import { HouseScene } from './scene.js';
 import { sunPos, moonPos, clearSkyPower, daySeries, energy } from './solar.js';
 import { thermoHTML, bindThermo, updThermo, climateHTML, bindClimate, updClimate, chipHTML, chipVisible, si } from './thermo.js';
 import { logFlights, slantKm, planeName, flightLog, logSlant, fcPts, extremes, moonPhase, moonName, moonSvg } from './pages.js';
+import { IdleScreen, IDLE_STYLE } from './idle.js';
 import { makePage, PAGE_STYLE, ico, wx, windInfo, WX_NL as WXN, BFT, dirName, sunTimes } from './pages.js';
 
-const VERSION = '4.4.0';
+const VERSION = '4.5.0';
 
 // Eenvoudige lijn-iconen (fallback als ha-icon niet beschikbaar is of geen mdi: is opgegeven)
 const ICONS = {
@@ -186,6 +187,7 @@ class Huis3dCard extends HTMLElement {
     this.attachShadow({ mode: 'open' });
     this._slide = 0;
     this._history = {};
+    this._idle = new IdleScreen(this);
   }
 
   setConfig(config) {
@@ -242,6 +244,7 @@ class Huis3dCard extends HTMLElement {
     if (this._built && this._page) this._goPage(this._page, true);
     else this._scene?.start();
     this._clock = setInterval(() => this._tickClock(), 15000);
+    this._idle.start();
     if (!this._onFit) this._onFit = () => this._fit();
     window.addEventListener('resize', this._onFit); window.visualViewport?.addEventListener('resize', this._onFit);
     this._fit(); setTimeout(this._onFit, 300); setTimeout(this._onFit, 1500);
@@ -252,6 +255,7 @@ class Huis3dCard extends HTMLElement {
     this._scene?.stop();
     this._pageObj?.destroy(); this._pageObj = null;
     clearInterval(this._clock);
+    this._idle.stop();
     if (this._onFit) { window.removeEventListener('resize', this._onFit); window.visualViewport?.removeEventListener('resize', this._onFit); }
   }
 
@@ -327,8 +331,17 @@ class Huis3dCard extends HTMLElement {
     } catch (err) {
       root.querySelector('.stage').innerHTML = `<div class="err">3D kon niet starten: ${esc(err.message)}</div>`;
     }
+    this._idle.attach(root.querySelector('.root'));
     this._renderSlide();
     this._tickClock();
+  }
+
+  // Wandscherm: na een tijd niets doen terug naar het Huis-tabblad, eerste slide, buitenaanzicht
+  _goHome() {
+    const hi = this._config.pages.findIndex((p) => p.type === 'house');
+    if (hi >= 0 && this._page !== hi) this._goPage(hi);
+    if (this._inside) this._setInside(false);
+    if (this._slide !== 0) this._go(0);
   }
 
   // ---------- weerblok (samenvatting van het Weer-tabblad) ----------
@@ -417,7 +430,7 @@ class Huis3dCard extends HTMLElement {
     const dash = root.querySelector('.page.dash'), house = root.querySelector('.page.house');
     if (p.type === 'house') {
       dash.classList.remove('on'); dash.innerHTML = ''; house.classList.add('on');
-      if (this.isConnected) this._scene?.start();
+      if (this.isConnected && this._idle.mode === 'awake') this._scene?.start();
     } else {
       this._scene?.stop(); house.classList.remove('on'); dash.classList.add('on'); dash.scrollTop = 0;
       this._pageObj = makePage(this, p, dash);
@@ -1079,7 +1092,7 @@ nav.io.off { display:none; }
   .labels { height:52vh; top:68px; inset:68px 0 auto 0; }
   .inside .col.left, .inside .col.right { visibility:visible; }
 }
-` + PAGE_STYLE;
+` + PAGE_STYLE + IDLE_STYLE;
 
 if (!customElements.get('huis3d-card')) {
   customElements.define('huis3d-card', Huis3dCard);

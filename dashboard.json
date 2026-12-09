@@ -2,6 +2,17 @@
   "title": "Thuis",
   "auto_rotate": true,
   "sun_entity": "sun.sun",
+  "idle": {
+    "users": [
+      "ipad"
+    ],
+    "dim_after": 120,
+    "dim_level": 0.75,
+    "night_start": "23:00",
+    "night_end": "06:30",
+    "night_after": 30,
+    "home_after": 300
+  },
   "lights": {
     "woonkamer": [
       "light.woonkamer_voor",
