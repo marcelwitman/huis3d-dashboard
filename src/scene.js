@@ -291,11 +291,36 @@ export class HouseScene {
     const dt = this._lt ? Math.min(0.1, (t - this._lt) / 1000) : 0; this._lt = t;
     for (const f of Object.values(this.flows || {})) if (f.g.visible) f.tex.offset.x -= f.speed * dt;
     this.controls.update();
+    this._fadeTrees();
     this.renderer.render(this.scene, this.camera);
     this.onFrame?.();
     this.onFlows?.();
   }
-  renderOnce() { this.controls.update(); this.renderer.render(this.scene, this.camera); }
+  // bomen achter in de tuin wegfaden zodra ze tussen de camera en het huis hangen (anders kijk je door een kruin naar het huis)
+  _fadeTrees() {
+    const T = this.house?.trees; if (!T?.length) return;
+    const cam = this.camera.position, tgt = this.controls.target, d = tgt.clone().sub(cam), len = d.length(); d.divideScalar(len);
+    const p = new THREE.Vector3();
+    for (const { crown, trunk } of T) {
+      crown.getWorldPosition(p);
+      const along = p.clone().sub(cam).dot(d);
+      const off = along > 0 && along < len ? p.clone().sub(cam).addScaledVector(d, -along).length() : Infinity;
+      const o = cam.distanceTo(p) < 4 ? 0 : Math.max(0, Math.min(1, (off - 2.4) / 1.6)); // 0 = weg, 1 = gewoon zichtbaar
+      for (const m of [crown, trunk]) {
+        const mt = m.material, vis = o > 0.1;
+        m.visible = vis; if (!vis) continue;
+        const tr = o < 0.99; if (mt.transparent !== tr) { mt.transparent = tr; mt.needsUpdate = true; } mt.opacity = o; mt.depthWrite = o >= 0.99;
+      }
+    }
+    // zon en maan staan op een koepel van 18 m rond het huis; staat de camera verder weg aan dezelfde kant,
+    // dan hangen die gloedschijven vóór de gevel en lijkt het alsof je door de muur kijkt -> dan wegfaden
+    for (const sp of [this.sunSprite, this.moonSprite, this.moonGlow]) {
+      if (!sp?.visible) continue;
+      const k = Math.max(0, Math.min(1, (cam.distanceTo(sp.position) - len + 2) / 5)); // achter het huis = 1, ervoor = 0
+      sp.material.opacity = k;
+    }
+  }
+  renderOnce() { this.controls.update(); this._fadeTrees(); this.renderer.render(this.scene, this.camera); }
 
   dispose() {
     this.stop(); this._ro.disconnect(); this.controls.dispose();

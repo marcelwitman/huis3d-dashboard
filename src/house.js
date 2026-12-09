@@ -88,7 +88,7 @@ export function buildHouse() {
     tilesG: M(0x45484c, { roughness: 0.95 }), wood: M(0x7a5638), slab: M(0x3a3530), tile: M(0xffffff, { roughness: 0.9 }),
     panel: new THREE.MeshStandardMaterial({ color: 0x0f1422, roughness: 0.28, metalness: 0.55, emissive: 0x3b82f6, emissiveIntensity: 0 }),
   };
-  const out = { root, H, rooms: {}, wins: {}, panels: [], mat, neighbour: null, lamps: {} };
+  const out = { root, H, rooms: {}, wins: {}, panels: [], mat, neighbour: null, lamps: {}, trees: [] };
 
   // ---- straat, stoep en tuin (zoals in het eigen model) ----
   const S = new THREE.Group(); H.add(S);
@@ -121,9 +121,9 @@ export function buildHouse() {
     const P = [[-0.6, 11.2, 0.45], [0.9, 12.3, 0.55], [2.2, 10.8, 0.35], [3.3, 13.0, 0.6], [4.6, 11.4, 0.45], [5.7, 12.6, 0.5], [6.8, 11.0, 0.55], [2.0, 14.3, 0.6], [4.8, 14.4, 0.7], [-0.2, 14.0, 0.6], [7.3, 13.8, 0.55]];
     P.forEach(([x, z, r], i) => { const o = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 10), i % 3 ? sh : br); o.position.set(x, r * 0.75, z); o.scale.y = 0.85; o.castShadow = true; o.receiveShadow = true; S.add(o); });
     [[1.2, 12.9], [4.0, 13.4], [6.2, 11.2]].forEach(([x, z]) => {
-      box(0.12, 3.2, 0.12, x, 1.6, z, tr, S);
-      const c = new THREE.Mesh(new THREE.SphereGeometry(0.8, 14, 10), M(0x6e6a55, { transparent: true, opacity: 0.35, roughness: 1, depthWrite: false }));
-      c.position.set(x, 3.4, z); S.add(c);
+      const t = box(0.12, 3.2, 0.12, x, 1.6, z, tr.clone(), S);
+      const c = new THREE.Mesh(new THREE.SphereGeometry(0.8, 14, 10), M(0x55703a, { roughness: 1 })); // dichte boomkruin; faden gebeurt in scene.js als hij in beeld voor het huis hangt
+      c.position.set(x, 3.4, z); S.add(c); out.trees.push({ crown: c, trunk: t });
     }); }
   // picknickbank bij het huis
   // verweerde houten picknicktafel met de kop tegen de achtergevel, onder het grote raam (zoals op de foto)
