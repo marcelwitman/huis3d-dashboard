@@ -829,13 +829,23 @@ class Huis3dCard extends HTMLElement {
       for (const k of ['solar', 'grid']) {
         const el = this._flab[k], p = pos[k];
         if (!p || this._inside) { el.style.opacity = '0'; continue; }
-        el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -50%)`;
+        // binnen het beeld houden (niet afgesneden aan de randen)
+        const W = this._scene.container.clientWidth, Hh = this._scene.container.clientHeight, hw = (el.offsetWidth || 90) / 2 + 6, hh = (el.offsetHeight || 30) / 2 + 6;
+        const x0 = this._colR - this._colL > 2 * hw ? this._colL : 0, x1 = this._colR - this._colL > 2 * hw ? this._colR : W, x = Math.min(x1 - hw, Math.max(x0 + hw, p.x)), y = Math.min(Hh - hh - (this._botH || 0), Math.max(hh, p.y));
+        el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
         el.style.opacity = String(p.vis);
       }
     };
   }
   _updFlows() {
     const c = this._config; if (!this._scene || !this._flab) return;
+    // ruimte onderin die door de pillen wordt bedekt: kaartjes daarboven houden
+    const rb = this.shadowRoot.querySelector('.row.bottom')?.getBoundingClientRect(), sb = this._scene.container.getBoundingClientRect();
+    this._botH = rb && rb.height ? Math.max(0, sb.bottom - rb.top + 4) : 0;
+    // en tussen de kaarten links en rechts
+    const cl = this.shadowRoot.querySelector('.col.left')?.getBoundingClientRect(), cr = this.shadowRoot.querySelector('.col.right')?.getBoundingClientRect();
+    this._colL = cl && cl.width ? Math.max(0, cl.right - sb.left + 4) : 0;
+    this._colR = cr && cr.width ? Math.min(sb.width, cr.left - sb.left - 4) : sb.width;
     if (c.flows === false) { this._scene.setFlows({}); return; }
     const fw = (w) => (Math.abs(w) >= 1000 ? `${nf(Math.abs(w) / 1000, 2)} kW` : `${nf(Math.abs(w), 0)} W`);
     const so = this._idle?.solarNow(), sol = so ? so.w : null;

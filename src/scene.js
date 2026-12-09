@@ -144,10 +144,10 @@ export class HouseScene {
     const F = this.house.flows; this.flows = {}; if (!F) return;
     const mk = (pts, color) => {
       const curve = new THREE.CatmullRomCurve3(this._roundPts(pts), false, 'centripetal');
-      const len = curve.getLength(), geo = new THREE.TubeGeometry(curve, Math.max(60, Math.round(len * 24)), 0.055, 10, false);
+      const len = curve.getLength(), geo = new THREE.TubeGeometry(curve, Math.max(60, Math.round(len * 24)), 0.032, 8, false);
       const base = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x1b1f26, roughness: 0.5, emissive: color, emissiveIntensity: 0.35, side: THREE.DoubleSide }));
       const tex = this._flowTex(); tex.repeat.set(Math.max(1, Math.round(len / 0.9)), 1);
-      const glow = new THREE.Mesh(new THREE.TubeGeometry(curve, Math.max(60, Math.round(len * 24)), 0.075, 10, false),
+      const glow = new THREE.Mesh(new THREE.TubeGeometry(curve, Math.max(60, Math.round(len * 24)), 0.048, 8, false),
         new THREE.MeshBasicMaterial({ color, map: tex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
       const g = new THREE.Group(); g.add(base, glow); g.visible = false; this.house.H.add(g);
       return { g, tex, speed: 0 };
@@ -174,7 +174,7 @@ export class HouseScene {
       const v = F[k + 'Label'].clone(); this.house.H.localToWorld(v);
       const face = normals[k].clone().normalize().dot(this.camera.position.clone().sub(v).normalize());
       v.project(this.camera);
-      out[k] = { x: (v.x * 0.5 + 0.5) * W, y: (-v.y * 0.5 + 0.5) * Hh, vis: v.z < 1 ? Math.max(0, Math.min(1, face * 3 + 0.4)) : 0 };
+      out[k] = { x: (v.x * 0.5 + 0.5) * W, y: (-v.y * 0.5 + 0.5) * Hh, vis: v.z < 1 ? Math.max(0, Math.min(1, face * 3 - 0.1)) : 0 };
     }
     return out;
   }

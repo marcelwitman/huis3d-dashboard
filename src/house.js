@@ -176,11 +176,12 @@ export function buildHouse() {
   {
     const V = (x, y, z) => new THREE.Vector3(x, y, z);
     rs.updateMatrix(); const onRoof = (x, z) => V(x, 0.13, z).applyMatrix4(rs.matrix);
-    const pz = -1.5 * 1.14, zc = D / 2 + pz;
+    const zb = D - 0.25; // achterkant, net binnen de achtergevel
     out.flows = {
-      solar: [onRoof(-0.7, pz), onRoof(L / 2 - 0.12, pz), V(6.08, EAVE - 0.45, zc), V(6.08, 0.55, zc), V(5.8, 0.55, zc)],
+      // links (voorkant) beginnen, horizontaal onder de panelen door naar de achterkant, daar via de goot naar beneden (omvormer)
+      solar: [onRoof(-0.58, -2.25), onRoof(-0.58, zb - D / 2), onRoof(L / 2 - 0.12, zb - D / 2), V(6.08, EAVE - 0.45, zb), V(6.08, 0.55, zb), V(5.8, 0.55, zb)],
       grid: [V(4.65, 0.08, -3.0), V(4.65, 0.08, -0.42), V(4.65, 0.5, -0.22), V(4.65, 0.5, 0.02)],
-      solarLabel: V(6.1, 2.3, zc), gridLabel: V(4.65, 0.1, -2.6),
+      solarLabel: V(6.1, 1.9, zb), gridLabel: V(4.65, 0.35, -1.4),
     };
   }
 
