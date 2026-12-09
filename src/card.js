@@ -288,7 +288,7 @@ class Huis3dCard extends HTMLElement {
             </div>
             <div class="navs"><nav>${c.slides.map((s, i) => `<button data-i="${i}">${s.icon && !String(s.icon).startsWith('mdi:') ? svg(s.icon) : (s.icon ? `<ha-icon icon="${esc(s.icon)}"></ha-icon>` : '')}<span>${esc(s.name || 'Slide ' + (i + 1))}</span></button>`).join('')}</nav>
             <nav class="io"><button data-io="0" class="active">${svg('home')}<span>Buiten</span></button><button data-io="1">${svg('door')}<span>Binnen</span></button></nav>
-            <nav class="rot"><button class="rotb" title="Huis laten draaien of stilzetten"><span class="orb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="12" rx="9.5" ry="4" opacity=".45"/><path d="M12 4.5l5 2.7v5.6l-5 2.7-5-2.7V7.2z"/><path d="M7 7.2l5 2.7 5-2.7 M12 9.9v5.6"/></svg><i class="dot"></i></span><span class="rtx"><b class="rl2">Draait</b><small>360°</small></span></button></nav></div>
+            <div class="pres"><span class="pav"></span><button class="rotb" title="Huis laten draaien of stilzetten"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="12" rx="9.5" ry="4" opacity=".45"/><path d="M12 4.5l5 2.7v5.6l-5 2.7-5-2.7V7.2z"/><path d="M7 7.2l5 2.7 5-2.7 M12 9.9v5.6"/></svg></button></div></div>
             <div class="clock"><div class="time"></div><div class="date"></div></div>
           </header>
           <aside class="col left"></aside>
@@ -347,33 +347,43 @@ class Huis3dCard extends HTMLElement {
     const night = this._st(this._config.sun_entity || 'sun.sun')?.state === 'below_horizon';
     const t = Number(this._st(c.temperature)?.state ?? a.temperature);
     if (el.dataset.cond !== `${st?.state}${night}`) { el.dataset.cond = `${st?.state}${night}`; el.querySelector('.wsi').innerHTML = wx(st?.state, night); }
-    el.querySelector('.wst .v').textContent = isNaN(t) ? '—' : nf(t, 1);
+    el.querySelector('.wst .v').textContent = isNaN(t) ? '—' : nf(t, 0);
     const d0 = (this._fc?.daily || [])[0];
     el.querySelector('.wsc').textContent = `${WXN[st?.state] || st?.state || ''}${d0 ? ` · ${nf(d0.templow ?? d0.temperature, 0)}° / ${nf(d0.temperature, 0)}°` : ''}`;
-    // wind
+    // wind: één rustige regel
     const w = windInfo(this, c);
-    el.querySelector('.wsa').innerHTML = w.deg != null ? `<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" fill="none" stroke="${w.color}" stroke-opacity=".55" stroke-width="2"/><g transform="rotate(${w.deg} 20 20)"><path d="M20 31 L14 13 L20 17 L26 13 Z" fill="${w.color}"/></g></svg>` : '';
-    el.querySelector('.wswt b').textContent = w.b != null ? `${w.b} Bft${w.deg != null ? ' ' + dirName(w.deg) : ''}` : '—';
-    el.querySelector('.wswt small').textContent = [w.kmh != null ? `${nf(w.kmh, 0)} km/u` : '', w.gust != null ? `stoten ${nf(w.gust, 0)}` : ''].filter(Boolean).join(' · ');
-    const ty = el.querySelector('.wsty'); ty.textContent = w.type || ''; ty.style.color = w.color; ty.style.borderColor = w.color; ty.style.display = w.type ? '' : 'none';
+    el.querySelector('.wsa').innerHTML = w.deg != null ? `<svg viewBox="0 0 20 20"><g transform="rotate(${w.deg} 10 10)"><path d="M10 17 L6 5 L10 7.5 L14 5 Z" fill="currentColor"/></g></svg>` : '';
+    el.querySelector('.wswt').textContent = w.b != null ? `${w.b} Bft${w.deg != null ? ' ' + dirName(w.deg) : ''}${w.kmh != null ? ` · ${nf(w.kmh, 0)} km/u` : ''}` : '';
     // komende uren
     const hrs = (this._fc?.hourly || []).filter((h) => Date.parse(h.datetime) > now).filter((_, i) => i % 2 === 0).slice(0, 5);
     el.querySelector('.wshr').innerHTML = hrs.map((h) => { const hh = new Date(h.datetime).getHours(); return `<div><span>${String(hh).padStart(2, '0')}</span>${wx(h.condition, hh < 8 || hh > 17)}<b>${nf(h.temperature, 0)}°</b></div>`; }).join('');
-    // regen of zon
+    // regen of droog + zon, op één regel
     const rain = (this._fc?.hourly || []).filter((h) => { const tt = Date.parse(h.datetime); return tt > now && tt < now + 12 * 3600e3 && (h.precipitation || 0) >= 0.2; });
     const cfg = this._hass?.config || {}, sun = sunTimes(now, cfg.latitude ?? 52.62, cfg.longitude ?? 4.63);
     const hm = (x) => new Date(x).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
-    const mp = moonPhase(now), ill = (1 - Math.cos(2 * Math.PI * mp)) / 2, dFull = ((0.5 - mp + 1) % 1) * 29.530588853;
-    const moonTxt = `<span class="wmn">${moonSvg(mp, 7)} ${moonName(mp)} · ${Math.round(ill * 100)}% · volle maan ${new Date(now + dFull * 864e5).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' })}</span>`;
-    const sunTxt = now < sun.rise ? `Zon op ${hm(sun.rise)}` : now < sun.set ? `Zon onder ${hm(sun.set)}` : `Zon op morgen ${hm(sun.rise + 864e5)}`;
-    el.querySelector('.wsf').innerHTML = rain.length ? `<span class="rain">${svg('water')} Regen vanaf ${hm(Date.parse(rain[0].datetime))} · ${nf(rain.reduce((x, h) => x + (h.precipitation || 0), 0), 1)} mm</span><span>${sunTxt}</span>${moonTxt}` : `<span class="dry">${svg('sun')} Droog komende 12 uur</span><span>${sunTxt}</span>${moonTxt}`;
+    const sunTxt = now < sun.rise ? `zon op ${hm(sun.rise)}` : now < sun.set ? `zon onder ${hm(sun.set)}` : `zon op ${hm(sun.rise + 864e5)}`;
+    el.querySelector('.wsf').innerHTML = `<span class="${rain.length ? 'rain' : 'dry'}">${rain.length ? `Regen vanaf ${hm(Date.parse(rain[0].datetime))}` : 'Droog komende 12 uur'}</span><span>${sunTxt}</span>`;
+  }
+
+  // ---------- wie is er thuis: ronde fotootjes in de header, alleen wie thuis is ----------
+  _updPresence() {
+    const box = this.shadowRoot.querySelector('.pav'); if (!box) return;
+    const cd = this._config.slides.flatMap((x) => x.cards || []).find((x) => x.persons) || { persons: 'auto' };
+    const home = this._personIds(cd).map((id) => [id, this._st(id)]).filter(([, st]) => st?.state === 'home');
+    const key = home.map(([id, st]) => id + '|' + (st.attributes.entity_picture || '')).join(',');
+    if (box.dataset.k === key) return; box.dataset.k = key;
+    box.innerHTML = home.map(([id, st]) => {
+      const a = st.attributes, name = a.friendly_name || id.split('.')[1].replace(/_/g, ' ');
+      return `<button class="pav1" data-e="${esc(id)}" title="${esc(name)} is thuis"${a.entity_picture ? ` style="background-image:url(&quot;${esc(a.entity_picture)}&quot;)"` : ''}>${a.entity_picture ? '' : esc(name.charAt(0).toUpperCase())}</button>`;
+    }).join('');
+    box.querySelectorAll('.pav1').forEach((b) => b.addEventListener('click', () => this._moreInfo(b.dataset.e)));
   }
 
   // ---------- huis laten draaien of stilzetten ----------
   _setRotate(on, init) {
     this._rotate = on;
     this._scene?.setAutoRotate(on);
-    const b = this.shadowRoot.querySelector('.rotb'); if (b) { b.classList.toggle('on', on); b.querySelector('.rl2').textContent = on ? 'Draait' : 'Staat stil'; b.querySelector('small').textContent = on ? 'tik om te stoppen' : 'tik om te draaien'; }
+    const b = this.shadowRoot.querySelector('.rotb'); if (b) { b.classList.toggle('on', on); b.title = on ? 'Huis draait – tik om te stoppen' : 'Huis staat stil – tik om te draaien'; }
     if (!init) { try { localStorage.setItem('huis3d-rotate', on ? '1' : '0'); } catch (e) { /* geen opslag */ } }
   }
 
@@ -483,13 +493,12 @@ class Huis3dCard extends HTMLElement {
     root.querySelectorAll('nav button[data-i]').forEach((b, i) => b.classList.toggle('active', i === this._slide));
     root.querySelector('nav.io').classList.toggle('off', !!s.solar);
     const by = { left: [], right: [], bottom: [] };
-    (s.cards || []).forEach((cd, idx) => (by[cd.position] || by.bottom).push({ cd, idx }));
+    (s.cards || []).forEach((cd, idx) => { if (!cd.persons) (by[cd.position] || by.bottom).push({ cd, idx }); });
     for (const pos of ['left', 'right', 'bottom']) {
       root.querySelector(`.${pos}`).innerHTML = by[pos].map(({ cd, idx }) => cd.thermostat ? thermoHTML(cd, idx, this._thZone || 0) : cd.climate ? climateHTML(cd, idx) : (pos === 'bottom' && s.bottom_style !== 'cards') ? chipHTML(cd, idx) : cd.summary === 'weather' ? `
         <div class="glass card wsum" data-idx="${idx}" tabindex="0">
-          <div class="wsh"><span>${esc(cd.name || 'Weer')}</span><span class="wsgo">Weer ›</span></div>
-          <div class="wsn"><div class="wsi"></div><div><div class="wst"><span class="v">—</span><span class="u">°C</span></div><div class="wsc"></div></div></div>
-          <div class="wsw"><div class="wsa"></div><div class="wswt"><b></b><small></small><div class="wsty"></div></div></div>
+          <div class="wsh"><span>${esc(cd.name || 'Weer')}</span><span class="wsgo">›</span></div>
+          <div class="wsn"><div class="wsi"></div><div class="wst"><span class="v">—</span><span class="u">°</span></div><div class="wsr"><div class="wsc"></div><div class="wsw"><span class="wsa"></span><span class="wswt"></span></div></div></div>
           <div class="wshr"></div>
           <div class="wsf"></div>
         </div>` : cd.persons ? `
@@ -638,14 +647,14 @@ class Huis3dCard extends HTMLElement {
     const hm = (t) => new Date(t).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
     // grafiekje: 6 uur terug tot 18 uur vooruit
     const x0 = now - 6 * 3600e3, x1 = now + 18 * 3600e3, pts = fc.filter((p) => p[0] >= x0 - 3600e3 && p[0] <= x1 + 3600e3);
-    const W = 260, H = 40, vs = pts.map((p) => p[1]), lo = Math.min(...vs, cur), hi = Math.max(...vs, cur);
-    const X = (t) => ((t - x0) / (x1 - x0)) * W, Y = (v) => 8 + (1 - (v - lo) / (hi - lo || 1)) * (H - 20);
+    const W = 260, H = 34, vs = pts.map((p) => p[1]), lo = Math.min(...vs, cur), hi = Math.max(...vs, cur);
+    const X = (t) => ((t - x0) / (x1 - x0)) * W, Y = (v) => 4 + (1 - (v - lo) / (hi - lo || 1)) * (H - 8);
     const line = pts.map((p) => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(' ');
-    const marks = ext.filter((e) => e.t > x0 && e.t < x1).map((e) => `<circle cx="${X(e.t).toFixed(1)}" cy="${Y(e.v).toFixed(1)}" r="2.4" fill="${e.hw ? '#ffc857' : '#9fb3c8'}"/><text x="${X(e.t).toFixed(1)}" y="${e.hw ? Y(e.v) - 5 : Y(e.v) + 11}" text-anchor="middle">${hm(e.t)}</text>`).join('');
-    const chart = `<svg viewBox="0 0 ${W} ${H}" class="tsp" preserveAspectRatio="none"><polygon points="0,${H} ${line} ${W},${H}" fill="rgba(100,170,255,.13)"/><polyline points="${line}" fill="none" stroke="#7fb8ff" stroke-width="1.6"/>
-      <line x1="${X(now)}" x2="${X(now)}" y1="0" y2="${H}" stroke="rgba(255,255,255,.35)" stroke-dasharray="2 2"/><circle cx="${X(now)}" cy="${Y(cur).toFixed(1)}" r="3.2" fill="#fff"/>${marks}</svg>`;
+    const marks = '';
+    const chart = `<svg viewBox="0 0 ${W} ${H}" class="tsp" preserveAspectRatio="none"><polygon points="0,${H} ${line} ${W},${H}" fill="rgba(100,170,255,.08)"/><polyline points="${line}" fill="none" stroke="#7fb8ff" stroke-opacity=".7" stroke-width="1.4" vector-effect="non-scaling-stroke"/>
+      <circle cx="${X(now)}" cy="${Y(cur).toFixed(1)}" r="3" fill="#fff"/>${marks}</svg>`;
     el.innerHTML = `<div class="fo-h"><span>${svg('wave')} Eb en vloed</span><small>${rising == null ? '' : rising ? 'vloed · ' : 'eb · '}${Math.round(cur)} cm</small></div>${chart}
-      <div class="tnx">${nexts.map((e) => `<div title="${e.hw ? 'Hoogwater' : 'Laagwater'}"><span class="${e.hw ? 'hw' : 'lw'}">${svg(e.hw ? 'up' : 'down')}</span><b>${hm(e.t)}</b></div>`).join('')}</div>`;
+      <div class="tnx">${nexts.map((e) => `<span>${e.hw ? 'Hoog' : 'Laag'} <b>${hm(e.t)}</b></span>`).join('')}</div>`;
   }
 
   _updFlyover() {
@@ -681,22 +690,7 @@ class Huis3dCard extends HTMLElement {
     this._updFlyover();
     this._updTide();
     // kaartjes
-    if (s.cards?.some((cd) => cd.persons === 'auto' && root.querySelectorAll('.card.people .pp').length !== this._personIds(cd).length)) this._renderSlide();
-    root.querySelectorAll('.card.people').forEach((el) => {
-      let home = 0, n = 0;
-      el.querySelectorAll('.pp').forEach((b) => {
-        const st = this._st(b.dataset.e), a = st?.attributes || {}, isHome = st?.state === 'home';
-        const name = a.friendly_name || b.dataset.e.split('.')[1].replace(/_/g, ' ');
-        n++; if (isHome) home++;
-        b.classList.toggle('home', isHome);
-        const av = b.querySelector('.av');
-        if (a.entity_picture) { if (av.dataset.p !== a.entity_picture) { av.dataset.p = a.entity_picture; av.style.backgroundImage = `url("${a.entity_picture}")`; av.textContent = ''; } }
-        else av.textContent = name.charAt(0).toUpperCase();
-        b.querySelector('b').textContent = name.charAt(0).toUpperCase() + name.slice(1);
-        b.querySelector('small').textContent = !st ? 'onbekend' : isHome ? 'Thuis' : st.state === 'not_home' ? 'Weg' : (STATE_NL[st.state] || st.state);
-      });
-      el.querySelector('.pcount').textContent = n ? `${home} van ${n}` : '';
-    });
+    this._updPresence();
     root.querySelectorAll('.card.wsum').forEach((el) => this._updWeather(el));
     root.querySelectorAll('.card.thermo').forEach((el) => updThermo(this, el, s.cards[+el.dataset.idx]));
     root.querySelectorAll('.card.clim').forEach((el) => updClimate(this, el, s.cards[+el.dataset.idx]));
@@ -922,34 +916,33 @@ nav button.active { color:#fff; background: rgba(255,255,255,.12); box-shadow: 0
 .spark .now { stroke: rgba(255,255,255,.35); stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
 .axis { display:flex; justify-content:space-between; font-size:10.5px; opacity:.5; margin-top:3px; }
 .navs { display:flex; gap:8px; align-items:center; pointer-events:auto; }
-.rotb { padding:6px 14px 6px 6px !important; gap:10px !important; }
-.orb { position:relative; width:32px; height:32px; border-radius:10px; display:grid; place-items:center; background: rgba(255,255,255,.08); color:#aab3c2; transition: background .3s, color .3s, box-shadow .3s; }
-.orb svg { width:20px; height:20px; transition: transform .3s; }
-.orb .dot { position:absolute; right:-2px; top:-2px; width:8px; height:8px; border-radius:50%; background:#6c7686; border:2px solid #17191d; transition: background .3s, box-shadow .3s; }
-.rotb.on .orb { background: rgba(255,255,255,.14); color:#fff; box-shadow: 0 0 0 1px rgba(255,255,255,.25); }
-.rotb.on .orb svg { animation: spin360 7s linear infinite; }
-.rotb.on .orb .dot { background:#5fd08f; box-shadow: 0 0 8px #5fd08f; }
+.pres { display:flex; align-items:center; gap:10px; margin-left:6px; }
+.pav { display:flex; gap:10px; } .pav:empty { display:none; }
+.pav1, .rotb { all:unset; box-sizing:border-box; cursor:pointer; width:38px; height:38px; border-radius:50%; display:grid; place-items:center; flex:none; transition: box-shadow .3s, opacity .3s, color .3s, filter .3s; }
+.pav1 { background: rgba(255,255,255,.12) center/cover; color:#dfe6ef; font-weight:600; font-size:14px; box-shadow: 0 0 0 2px #5fd08f, 0 0 10px rgba(95,208,143,.35); animation: pavin .35s ease-out; }
+@keyframes pavin { from { opacity:0; transform: scale(.85); } to { opacity:1; transform:none; } }
+.rotb { background: rgba(23,25,29,.55); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); color:#8a93a2; box-shadow: 0 0 0 2px rgba(255,255,255,.14); opacity:.6; }
+.rotb svg { width:20px; height:20px; }
+.rotb.on { color:#fff; opacity:1; box-shadow: 0 0 0 2px #5fd08f, 0 0 10px rgba(95,208,143,.35); }
+.rotb.on svg { animation: spin360 7s linear infinite; }
 @keyframes spin360 { from { transform: rotateY(0deg); } to { transform: rotateY(360deg); } }
-.rtx { display:flex; flex-direction:column; line-height:1.15; text-align:left; } .rtx b { font-size:13.5px; font-weight:600; min-width:68px; } .rtx small { font-size:10.5px; opacity:.55; }
-@media (prefers-reduced-motion: reduce) { .rotb.on .orb svg { animation:none; } }
-.card.wsum { flex-direction:column; align-items:stretch; gap:10px; padding:14px 16px; }
-.wsh { display:flex; justify-content:space-between; font-size:12.5px; opacity:.75; } .wsgo { opacity:.7; font-size:12px; }
-.wsn { display:flex; align-items:center; gap:10px; } .wsi .wx { width:54px; height:54px; display:block; }
-.wst { display:flex; align-items:baseline; gap:3px; } .wst .v { font-size:30px; font-weight:300; letter-spacing:-.02em; line-height:1; } .wst .u { font-size:13px; opacity:.6; }
-.wsc { font-size:12.5px; opacity:.75; margin-top:3px; }
-.wsw { display:flex; align-items:center; gap:9px; padding-top:10px; border-top:1px solid rgba(255,255,255,.08); }
-.wsa svg { width:30px; height:30px; display:block; } .wswt { display:flex; flex-direction:column; flex:1; min-width:0; } .wswt b { font-size:14px; font-weight:600; white-space:nowrap; } .wswt small { font-size:11.5px; opacity:.6; white-space:nowrap; }
-.wsty { align-self:flex-start; margin-top:4px; font-size:10.5px; padding:1px 8px; border-radius:20px; border:1px solid; white-space:nowrap; text-transform:capitalize; }
-.wshr { display:flex; justify-content:space-between; padding-top:8px; border-top:1px solid rgba(255,255,255,.08); }
-.wshr:empty { display:none; } .wshr div { display:flex; flex-direction:column; align-items:center; font-size:11.5px; gap:1px; } .wshr span { opacity:.55; font-size:10.5px; } .wshr .wx { width:26px; height:26px; } .wshr b { font-weight:600; }
-.wsf { display:flex; flex-direction:column; gap:3px; font-size:11.5px; opacity:.85; flex-wrap:nowrap; } .wsf span { display:flex; align-items:center; gap:5px; } .wsf svg { width:14px; height:14px; } .wsf .rain { color:#8cc4ff; } .wsf .dry { color:#ffd27a; }
+@media (prefers-reduced-motion: reduce) { .rotb.on svg { animation:none; } }
+.card.wsum { flex-direction:column; align-items:stretch; gap:12px; padding:14px 16px; }
+.wsh { display:flex; justify-content:space-between; font-size:12.5px; opacity:.6; } .wsgo { font-size:14px; line-height:1; }
+.wsn { display:flex; align-items:center; gap:10px; } .wsi .wx { width:40px; height:40px; display:block; }
+.wst { display:flex; align-items:flex-start; } .wst .v { font-size:32px; font-weight:300; letter-spacing:-.02em; line-height:1; } .wst .u { font-size:16px; font-weight:300; opacity:.6; }
+.wsr { margin-left:auto; text-align:right; display:flex; flex-direction:column; gap:3px; min-width:0; }
+.wsc { font-size:12px; opacity:.75; white-space:nowrap; }
+.wsw { display:flex; align-items:center; justify-content:flex-end; gap:4px; font-size:12px; opacity:.55; white-space:nowrap; } .wsa svg { width:12px; height:12px; display:block; }
+.wshr { display:flex; justify-content:space-between; }
+.wshr:empty { display:none; } .wshr div { display:flex; flex-direction:column; align-items:center; font-size:11.5px; gap:1px; } .wshr span { opacity:.45; font-size:10.5px; } .wshr .wx { width:22px; height:22px; } .wshr b { font-weight:500; opacity:.85; }
+.wsf { display:flex; justify-content:space-between; gap:8px; font-size:11.5px; opacity:.55; white-space:nowrap; } .wsf .rain { color:#8cc4ff; opacity:1; }
 .card.people { flex-direction:column; align-items:stretch; gap:8px; cursor:default; }
 .card.people:hover { transform:none; }
 .fo-d { display:grid; grid-template-columns: repeat(3, 1fr); gap:6px; } .fo-d div { display:flex; flex-direction:column; padding:7px 9px; border-radius:11px; background: rgba(255,255,255,.05); min-width:0; } .fo-d b { font-size:15px; font-weight:600; white-space:nowrap; color:#ffd88a; font-variant-numeric: tabular-nums; } .fo-d small { font-size:11px; opacity:.6; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .mrows { display:flex; flex-direction:column; gap:5px; } .mrows div { display:flex; justify-content:space-between; align-items:baseline; gap:10px; font-size:12.5px; } .mrows span { opacity:.6; } .mrows b { font-weight:600; color:#ffd88a; font-variant-numeric: tabular-nums; white-space:nowrap; }
-.card.ftide { flex-direction:column; align-items:stretch; gap:6px; padding-top:11px; padding-bottom:11px; cursor:pointer; } .tnx { display:grid; grid-template-columns:1fr 1fr; gap:8px; } .tnx div { display:flex; justify-content:space-between; align-items:baseline; font-size:12px; padding:4px 8px; border-radius:9px; background: rgba(255,255,255,.05); } .tnx span { display:flex; } .tnx span svg { width:15px; height:15px; stroke-width:2.2; } .tnx .hw { color:#7fb8ff; } .tnx .lw { color:#9fb3c8; opacity:.8; } .tnx b { color:#ffd88a; font-weight:600; font-variant-numeric: tabular-nums; }
-.tsp { width:100%; height:40px; display:block; overflow:visible; } .tsp text { font-size:8.5px; fill:rgba(255,255,255,.6); font-family:inherit; }
-.wsf .wmn { opacity:.9; } .wsf .wmn svg { width:14px; height:14px; flex:none; }
+.card.ftide { flex-direction:column; align-items:stretch; gap:8px; padding-top:12px; padding-bottom:12px; cursor:pointer; } .tnx { display:flex; justify-content:space-between; font-size:11.5px; opacity:.55; } .tnx b { font-weight:500; font-variant-numeric: tabular-nums; }
+.tsp { width:100%; height:34px; display:block; overflow:visible; }
 .card.fover { flex-direction:column; align-items:stretch; gap:8px; cursor:pointer; animation: foin .5s ease; } .card.fover[hidden] { display:none; }
 @keyframes foin { from { opacity:0; transform: translateY(8px); } to { opacity:1; transform:none; } }
 .fo-h { display:flex; justify-content:space-between; align-items:center; font-size:12.5px; opacity:.75; } .fo-h span { display:flex; align-items:center; gap:6px; } .fo-h svg { width:15px; height:15px; color:#ffc857; } .fo-h small { opacity:.7; }
@@ -1053,7 +1046,7 @@ nav.io.off { display:none; }
   .hero { justify-content:stretch; align-items:stretch; } .solarhero { flex-direction:column; width:100%; gap:12px; } .spark, .spark svg { width:100%; }
   .row { display:grid; grid-template-columns:1fr 1fr; } .row .card { max-width:none; }
   .hint { display:none; }
-  .navs { flex-wrap:nowrap; gap:6px; } nav button > span:not(.orb) { display:none; } .rotb { padding:6px !important; } nav button { padding:8px 11px; } .rl2 { display:none; } nav.rot button { padding:8px 9px; }
+  .navs { flex-wrap:nowrap; gap:6px; } nav button > span:not(.orb) { display:none; } nav button { padding:8px 11px; } .pres, .pav { gap:7px; } .pav1, .rotb { width:34px; height:34px; }
   .plist { flex-direction:column; gap:6px; } .card.people { min-width:0; }
   header { justify-content:center; } .brand { display:none; }
   .row.bottom { display:flex; flex-wrap:wrap; justify-content:flex-start; overflow:visible; } .chip { padding:6px 12px 6px 6px; } .chi { width:28px; height:28px; }
