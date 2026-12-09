@@ -155,11 +155,11 @@ export function buildHouse() {
     pots.forEach(([x, z, r, m]) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 0.8, r * 1.4, 14), m); o.position.set(x, r * 0.7, z); o.castShadow = true; S.add(o); });
     const b = new THREE.Mesh(new THREE.SphereGeometry(0.5, 10, 8), M(0xa5582c, { roughness: 1 })); b.position.set(-0.85, 1.0, 7.0); b.scale.set(0.8, 1.2, 0.8); b.castShadow = true; S.add(b); }
 
-  // lichtsnoer: één driehoek van de hoek van het huis naar het dak van de berging
+  // lichtsnoer: twee strengen vanaf de hoek van het huis naar het schuurtje (bij de deur en bij de regenpijp), niet langs de schuurwand
   const BULB = new THREE.MeshStandardMaterial({ color: 0xfff2d0, emissive: 0xffc36b, emissiveIntensity: 0 });
-  { const pts = [[-0.05, 2.5, 4.4], [1.6, 2.42, 7.55], [3.45, 2.42, 7.55], [-0.05, 2.5, 4.4]];
-    for (let i = 0; i < pts.length - 1; i++) {
-      const a = new THREE.Vector3(...pts[i]), b = new THREE.Vector3(...pts[i + 1]);
+  { const C = [-0.05, 2.5, 4.4], legs = [[3.4, 2.3, 7.55], [1.52, 2.3, 7.56]];
+    for (const end of legs) {
+      const a = new THREE.Vector3(...C), b = new THREE.Vector3(...end);
       const crv = new THREE.QuadraticBezierCurve3(a, a.clone().lerp(b, 0.5).add(new THREE.Vector3(0, -0.3, 0)), b);
       S.add(new THREE.Mesh(new THREE.TubeGeometry(crv, 16, 0.008, 4, false), M(0x111111)));
       for (let k = 1; k < 6; k++) { const p = crv.getPoint(k / 6); const o = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), BULB); o.position.copy(p).add(new THREE.Vector3(0, -0.06, 0)); S.add(o); }
@@ -230,7 +230,6 @@ export function buildHouse() {
     const mr = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.025, 6, 24), rot); mr.position.set(MX, MY, MZ); G.add(mr);
     const gl = new THREE.Mesh(new THREE.CircleGeometry(0.14, 24), M(0x9fb3c0, { metalness: 0.8, roughness: 0.1 })); gl.position.set(MX, MY, MZ - 0.005); gl.rotation.y = Math.PI; G.add(gl);
     for (let k = 0; k < 28; k++) { const a = (k / 28) * Math.PI * 2, l = k % 2 ? 0.14 : 0.2; const sp = box(0.012, l, 0.012, MX + Math.cos(a) * (0.18 + l / 2), MY + Math.sin(a) * (0.18 + l / 2), MZ, rot, G, false); sp.rotation.z = a - Math.PI / 2; }
-    box(0.03, 0.03, 0.12, 2.43, 1.95, z0 - 0.06, blk, G, false); box(0.07, 0.16, 0.07, 2.43, 1.82, z0 - 0.1, blk, G, false); // lantaarn aan haak
     // zijpadkant: raam met zwart kozijn en roedes (6 x 2), bakjes op de vensterbank
     const WZ = 8.67, WY = 1.52, WW = 1.05, WH = 0.62, fx = x0 - 0.03;
     box(0.02, WH, WW, x0 - 0.005, WY, WZ, M(0x3b4148, { roughness: 0.2, metalness: 0.3 }), G, false);
