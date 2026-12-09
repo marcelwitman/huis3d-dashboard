@@ -86,7 +86,7 @@ export function buildHouse() {
     brick: M(0xffffff, { map: brickTex(0x9a5236, 3, 2.2) }), brick2: M(0xffffff, { map: brickTex(0x86452d, 2, 2.2) }), // baksteenrood
     render: M(0xffffff, { map: stuccoTex(), roughness: 0.95 }), yellow: M(0xf2e2a8, { roughness: 0.7 }), roof: M(0xffffff, { roughness: 0.92 }), frame: M(0xf4f3ef), pave: M(0x6d6259), road: M(0x2b2d31, { roughness: 0.95 }),
     tilesG: M(0x45484c, { roughness: 0.95 }), wood: M(0x7a5638), slab: M(0x3a3530), tile: M(0xffffff, { roughness: 0.9 }),
-    panel: new THREE.MeshStandardMaterial({ color: 0x0f1422, roughness: 0.28, metalness: 0.55, emissive: 0x3b82f6, emissiveIntensity: 0 }),
+    panel: new THREE.MeshStandardMaterial({ color: 0x07080a, roughness: 0.22, metalness: 0.45, emissive: 0x1c2a40, emissiveIntensity: 0 }),
   };
   const out = { root, H, rooms: {}, wins: {}, panels: [], mat, neighbour: null, lamps: {}, trees: [] };
 
@@ -289,16 +289,25 @@ export function buildHouse() {
   const ridgeM = M(0x7c4a33, { roughness: 1 });
   const ridge = (p) => { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, RD, 10, 1, false, 0, Math.PI), ridgeM); r.rotation.x = Math.PI / 2; r.rotation.y = Math.PI / 2; r.position.set(2.94, RID + 0.12, D / 2); r.castShadow = true; p.add(r); };
   ridge(G);
-  const skyGlass = M(0x1c2632, { roughness: 0.15, metalness: 0.4 });
-  box(0.75, 0.05, 0.45, 0.2, 0.1, -1.5, skyGlass, ls); box(0.75, 0.05, 0.45, -0.32, 0.1, 0.27, skyGlass, rs); // dakramen
+  // dakramen: antraciet kozijn rondom met licht glas erin
+  const skyGlass = M(0xb8d0e0, { roughness: 0.06, metalness: 0.35 }), skyFrame = M(0x3a3e44, { roughness: 0.55, metalness: 0.3 });
+  const skylight = (x, z, g) => {
+    const W = 0.78, Dp = 0.5, F = 0.07; // buitenmaat langs de helling x dwars, kozijnbreedte
+    box(W - 2 * F, 0.04, Dp - 2 * F, x, 0.11, z, skyGlass, g, false);
+    box(W, 0.08, F, x, 0.12, z - Dp / 2 + F / 2, skyFrame, g); box(W, 0.08, F, x, 0.12, z + Dp / 2 - F / 2, skyFrame, g);
+    box(F, 0.08, Dp - 2 * F, x - W / 2 + F / 2, 0.12, z, skyFrame, g); box(F, 0.1, Dp - 2 * F, x + W / 2 - F / 2, 0.12, z, skyFrame, g); // onderlat iets dikker (gootstuk)
+  };
+  skylight(0.2, -1.5, ls); skylight(-0.1, 0.27, rs); // rechts: ~20 cm onder de zonnepanelen
   box(0.1, 1.3, 0.08, 2.94, 5.75, -0.36, mat.yellow, G); box(1.7, 0.1, 0.08, 2.94, 5.35, -0.36, mat.yellow, G); // sierspant
   const chimney = box(0.45, 1.6, 0.45, 2.53, 6.2, 0.4, M(0x5a3426), G); // schoorsteen
   const dk1 = box(1.3, 1.35, 1.47, 0.85, 3.95, 2.4, mat.render, G), dk2 = box(1.5, 0.12, 1.7, 0.8, 4.68, 2.4, M(0x2c2f34), G); // dakkapel
   // zonnepanelen: 4 x 430 Wp, staand naast elkaar
+  // (lang zijde langs de helling = portrait), full black: zwart frame met zwart celvlak, kleine naad ertussen
+  const pFrame = M(0x16171a, { roughness: 0.4, metalness: 0.5 });
   for (let i = 0; i < 4; i++) {
-    const p = box(1.72, 0.05, 1.11, -1.55, 0.11, (i - 1.5) * 1.14, mat.panel, rs);
-    for (const dx of [-0.43, 0, 0.43]) box(0.012, 0.052, 1.08, -1.55 + dx, 0.115, (i - 1.5) * 1.14, M(0x3a4352, { metalness: 0.6 }), rs, false);
-    out.panels.push(p);
+    const z = (i - 1.5) * 1.15;
+    box(1.72, 0.05, 1.11, -1.55, 0.11, z, pFrame, rs);
+    out.panels.push(box(1.66, 0.052, 1.05, -1.55, 0.112, z, mat.panel, rs, false));
   }
   // Stroomkabels (lokale coördinaten van het huis): panelen -> dakgoot -> zijgevel -> meterkast, en straat -> voorgevel
   {
@@ -307,7 +316,7 @@ export function buildHouse() {
     const zb = D - 0.25; // achterkant, net binnen de achtergevel
     out.flows = {
       // links (voorkant) beginnen, horizontaal onder de panelen door naar de achterkant, daar via de goot naar beneden (omvormer)
-      solar: [onRoof(-0.58, -2.25), onRoof(-0.58, zb - D / 2), onRoof(L / 2 - 0.12, zb - D / 2), V(6.08, EAVE - 0.45, zb), V(6.08, 0.55, zb), V(5.8, 0.55, zb)],
+      solar: [onRoof(-0.6, -2.25), onRoof(-0.6, zb - D / 2), onRoof(L / 2 - 0.12, zb - D / 2), V(6.08, EAVE - 0.45, zb), V(6.08, 0.55, zb), V(5.8, 0.55, zb)],
       grid: [V(4.65, 0.08, -3.0), V(4.65, 0.08, -0.42), V(4.65, 0.5, -0.22), V(4.65, 0.5, 0.02)],
       solarLabel: V(6.1, 1.9, zb), gridLabel: V(4.65, 0.35, -1.4),
     };
