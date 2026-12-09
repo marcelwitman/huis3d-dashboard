@@ -804,7 +804,7 @@ class FlightsPage extends Page {
     this.el.innerHTML = this.head(c.name || 'Vliegtuigen', '') + `
       <div class="grid g4">
         ${this.panel('s2 fnow', `${ico('plane')} Nu boven ons`, `<div class="fnw"><div class="fstage"></div><div class="finfo"></div></div>`, '<span class="fsrc"></span>')}
-        ${this.panel('s2 fradar', `${ico('gauge')} Radar`, `<div class="frw"><svg class="frs" viewBox="-110 -110 220 220"><defs><clipPath id="frc"><circle r="100"/></clipPath><radialGradient id="frbg"><stop offset="0" stop-color="#1d3a2c" stop-opacity=".25"/><stop offset="1" stop-color="#0c1512" stop-opacity=".1"/></radialGradient></defs><g class="frmap"></g><g class="frsw" clip-path="url(#frc)"></g><g class="frdyn"></g></svg><div class="flist"></div></div>`, '<div class="seg frf"><button data-f="1" class="on">Hoorbaar</button><button data-f="0">Alles</button></div>')}
+        ${this.panel('s2 fradar', `${ico('gauge')} Radar`, `<div class="frw"><svg class="frs" viewBox="-110 -110 220 220"><defs><clipPath id="frc"><circle r="100"/></clipPath><radialGradient id="frbg"><stop offset="0" stop-color="#1d3a2c" stop-opacity=".25"/><stop offset="1" stop-color="#0c1512" stop-opacity=".1"/></radialGradient></defs><g class="frmap"></g><g class="frsw" clip-path="url(#frc)"></g><g class="frdyn"></g><g class="frwind"></g></svg><div class="flist"></div></div>`, '<div class="seg frf"><button data-f="1" class="on">Hoorbaar</button><button data-f="0">Alles</button></div>')}
         ${this.tile('cnt', 'plane', 'Nu boven huis', '#ffc857')}
         ${this.tile('today', 'chart', 'Vandaag overgekomen', '#ffc857')}
         ${this.tile('low', 'down', 'Laagste vandaag', '#ffc857')}
@@ -935,11 +935,26 @@ class FlightsPage extends Page {
       if (on || hr) s += `<text x="${(x + 8).toFixed(1)}" y="${(y - 6).toFixed(1)}" class="frl">${esc(f.flight_number || f.callsign || '')}</text>`;
     }
     this.el.querySelector('.frdyn').innerHTML = s;
-    const air = fl.filter((f) => !f.on_ground && (!this.only || this.hears(f))).sort((a, b) => slantKm(a) - slantKm(b));
+    this.windMark();
+    const air =fl.filter((f) => !f.on_ground && (!this.only || this.hears(f))).sort((a, b) => slantKm(a) - slantKm(b));
     this.el.querySelector('.flist').innerHTML = air.length ? air.slice(0, 8).map((f) => `
       <button data-id="${esc(f.id)}" class="${cur && f.id === cur.id ? 'on' : ''}"><i style="background:${airlineColor(f)}"></i><b>${esc(f.flight_number || f.callsign || '—')}${this.hears(f) ? ' <em>hoorbaar</em>' : ''}</b>
       <span>${esc(f.airport_origin_code_iata || '?')} → ${esc(f.airport_destination_code_iata || '?')}</span><small>${f.altitude != null ? nf(f.altitude * FT, 0) + ' m hoog' : ''} · ${nf(f.distance || 0, 1)} km</small>${planeName(f) ? `<small class="fty">${esc(planeName(f))}</small>` : ''}</button>`).join('')
       : `<div class="empty">${this.only ? 'Nu niets hoorbaar boven het huis.' : 'Geen vliegtuigen'}</div>`;
+  }
+  // windpijl op de buitenrand: staat aan de kant waar de wind vandaan komt en wijst naar binnen.
+  // Windbron: eigen wind-opties van deze pagina, anders die van het Weer-tabblad, anders de wind op de luchthaven.
+  windMark() {
+    const box = this.el.querySelector('.frwind'); if (!box) return;
+    const c = this.cfg.weather || this.cfg.wind_direction ? this.cfg : (this.card._wxCfg?.() || {});
+    let { deg, b, color } = this._wind.call({ cfg: c, st: (id) => this.st(id) });
+    if (deg == null) { const s = this.st((this.cfg.airport_prefix || 'sensor.flightradar24_') + 'airport_wind_direction'); const d = Number(s?.state); if (s && s.state !== '' && !isNaN(d)) deg = d; }
+    const n = this.el.querySelector('.frn'); if (n) n.style.opacity = deg != null && (deg < 14 || deg > 346) ? 0 : '';   // pijl staat op de N: het label zegt het al
+    const key = `${deg}|${b}|${color}`; if (key === this._windKey) return; this._windKey = key;
+    if (deg == null) { box.innerHTML = ''; return; }
+    const lbl = `${dirName(deg)}${b != null ? ` ${b}` : ''}`, flip = deg > 90 && deg < 270;
+    box.innerHTML = `<g transform="rotate(${deg})"><path d="M0 -91 L-5 -106 L0 -102.5 L5 -106 Z" fill="${color}" stroke="rgba(0,0,0,.45)" stroke-width=".5" style="filter:drop-shadow(0 0 3px ${color})"/>
+      <text y="${flip ? -82 : -84}" class="frwl" fill="${color}" transform="${flip ? 'rotate(180 0 -85)' : ''}">${esc(lbl)}</text></g><title>Wind uit het ${dirName(deg)}${b != null ? `, ${b} Bft` : ''}</title>`;
   }
   updTop() {
     this._topAt = Date.now();
@@ -1112,7 +1127,7 @@ export const PAGE_STYLE = `
 .fgrid span { font-size:11px; opacity:.55; } .fgrid b { font-size:16px; font-weight:600; font-variant-numeric: tabular-nums; } .fgrid small { font-size:11px; opacity:.6; }
 .fmodel { font-size:12.5px; opacity:.7; } .fphoto { width:100%; max-height:120px; object-fit:cover; border-radius:12px; opacity:.92; }
 .frw { display:grid; grid-template-columns: minmax(0,2.3fr) minmax(0,1fr); gap:10px; align-items:center; }
-.frs { width:100%; max-height:500px; display:block; overflow:visible; } .frs text { font-family:inherit; } .frn { fill:rgba(255,255,255,.6); font-size:8px; text-anchor:middle; font-weight:600; } .frk { fill:rgba(255,255,255,.4); font-size:6.5px; }
+.frs { width:100%; max-height:500px; display:block; overflow:visible; } .frs text { font-family:inherit; } .frn { fill:rgba(255,255,255,.6); font-size:8px; text-anchor:middle; font-weight:600; } .frk { fill:rgba(255,255,255,.4); font-size:6.5px; } .frwl { font-size:6px; font-weight:600; text-anchor:middle; dominant-baseline:middle; paint-order:stroke; stroke:rgba(0,0,0,.55); stroke-width:1.6px; }
 .frl { fill:#fff; font-size:7.5px; font-weight:600; paint-order:stroke; stroke:rgba(10,12,15,.8); stroke-width:2px; } .frp { cursor:pointer; transition: transform 1s linear; }
 .flist { display:flex; flex-direction:column; gap:4px; max-height:300px; overflow:auto; scrollbar-width:none; }
 .flist button { all:unset; cursor:pointer; display:grid; grid-template-columns: 6px auto 1fr; grid-template-rows:auto auto auto; column-gap:8px; padding:7px 9px; border-radius:10px; background: rgba(255,255,255,.04); transition: background .2s; }
