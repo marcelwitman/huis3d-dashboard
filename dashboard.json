@@ -14,7 +14,27 @@
     "night_start": "23:00",
     "night_end": "06:30",
     "night_after": 30,
-    "home_after": 300
+    "home_after": 300,
+    "appliances": [
+      {
+        "name": "Wasmachine",
+        "entity": "binary_sensor.wasmachine_draait",
+        "running": [
+          "on"
+        ],
+        "icon": "wash"
+      },
+      {
+        "name": "Droger",
+        "entity": "sensor.keuken_droger_machinestatus",
+        "running": [
+          "run",
+          "pause"
+        ],
+        "icon": "wash"
+      }
+    ],
+    "done_hours": 3
   },
   "lights": {
     "woonkamer": [

@@ -228,6 +228,7 @@ class Huis3dCard extends HTMLElement {
 
   set hass(hass) {
     this._hass = hass;
+    this._idle?.observe(hass);
     const fid = this._config?.pages?.find((p) => p.type === 'flights')?.entity || 'sensor.flightradar24_current_in_area', fst = hass?.states?.[fid];
     if (fst && fst !== this._fst) { this._fst = fst; logFlights(fst.attributes.flights); }
     if (!this._built) { this._build(); this._fit(); }
