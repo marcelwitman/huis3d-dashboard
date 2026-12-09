@@ -572,7 +572,8 @@ class Huis3dCard extends HTMLElement {
       const cd = s.cards[+el.dataset.idx];
       el.addEventListener('click', () => {
         const pi = cd.page ? this._config.pages.findIndex((p) => p.type === cd.page) : -1;
-        if (pi >= 0) this._goPage(pi); else if (cd.entity) this._moreInfo(cd.entity);
+        const si = cd.source === 'solar_now' ? this._config.slides.findIndex((x) => x.solar) : -1;
+        if (si >= 0) this._go(si); else if (pi >= 0) this._goPage(pi); else if (cd.entity) this._moreInfo(cd.entity);
       });
     });
     root.querySelectorAll('.card:not(.people):not(.wsum):not(.thermo):not(.clim):not(.fover):not(.ftide)').forEach((el) => {
@@ -819,6 +820,16 @@ class Huis3dCard extends HTMLElement {
     return Object.values(this._config.lights || {}).flat();
   }
   _updChip(el, cd) {
+    // zonnepanelen en 'machine klaar': alleen zichtbaar als er iets te melden is, met pulserend lampje
+    if (cd.source === 'solar_now' || cd.source === 'done') {
+      let v = null, name = cd.name || '';
+      if (cd.source === 'solar_now') { const so = this._idle?.solarNow(); if (so) { v = so.w >= 1000 ? `${nf(so.w / 1000, 2)} kW` : `${nf(so.w, 0)} W`; name = cd.name || 'Zon wekt op'; } }
+      else { const it = this._idle?.doneItems().find((x) => x.a.entity === cd.entity); if (it) { v = `${it.a.name || cd.name || ''} klaar`; name = `sinds ${String(it.t.getHours()).padStart(2, '0')}:${String(it.t.getMinutes()).padStart(2, '0')}`; } }
+      el.style.display = v ? '' : 'none'; if (!v) return;
+      el.querySelector('b').textContent = v; el.querySelector('small').textContent = name;
+      el.dataset.tone = cd.tone || (cd.source === 'solar_now' ? 'green' : 'violet'); el.dataset.pulse = '1';
+      return;
+    }
     const vis = chipVisible(this, cd);
     el.style.display = vis ? '' : 'none'; if (!vis) return;
     let v, name = cd.name || '', tone = '';
@@ -1068,6 +1079,10 @@ nav.io.off { display:none; }
 .chip[data-tone="warm"] { --tc:#ffc857; } .chip[data-tone="warm"] .chi { box-shadow: 0 0 14px rgba(255,200,87,.35); } .chip[data-tone="dim"] { --tc:#9aa4b5; }
 .chip[data-tone="alert"] { --tc:#ff8a7a; border-color: rgba(255,120,100,.5); }
 .chip[data-tone="violet"] { --tc:#b9a6ff; }
+.chip[data-pulse] { border-color: color-mix(in srgb, var(--tc) 45%, transparent); }
+.chip[data-pulse] .chi { position:relative; }
+.chip[data-pulse] .chi::after { content:''; position:absolute; top:-1px; right:-1px; width:7px; height:7px; border-radius:50%; background:var(--tc); box-shadow:0 0 8px var(--tc); animation: chpulse 2.4s ease-in-out infinite; }
+@keyframes chpulse { 50% { opacity:.25; transform:scale(.7); } }
 @media (max-width: 900px) {
   .root { height:auto; min-height:0; }
   .rail { position:relative; left:auto; top:auto; bottom:auto; width:auto; margin:10px 10px 0; flex-direction:row; justify-content:space-around; padding:5px; border-radius:18px; }

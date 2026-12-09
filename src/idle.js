@@ -60,7 +60,7 @@ export class IdleScreen {
           <div class="h3-si">
             <div class="h3-sw"><span class="h3-wi"></span><div><b></b><small></small></div></div>
             <div class="h3-sin"><span class="h3-ic">${si('temp')}</span><div><b></b><small>Binnen</small></div></div>
-            <div class="h3-ssol"><span class="h3-ic">${si('sun')}</span><div><b></b><small></small></div></div>
+            <div class="h3-ssol"><span class="h3-dot"></span><span class="h3-ic">${si('sun')}</span><div><b></b><small></small></div></div>
             <div class="h3-spw"><span class="h3-ic">${si('bolt')}</span><div><b></b><small>Verbruik nu</small></div></div>
           </div>
           <div class="h3-done"></div>
@@ -123,6 +123,14 @@ export class IdleScreen {
     if (changed) { try { localStorage.setItem('huis3d-done', JSON.stringify(this._done)); } catch (e) { /* */ } }
   }
 
+  // Machines die klaar zijn (binnen done_hours): [{ a, t }]
+  doneItems() {
+    if (!this._done) { try { this._done = JSON.parse(localStorage.getItem('huis3d-done') || '{}'); } catch (e) { this._done = {}; } }
+    const hrs = Number(this.cfg.done_hours) || 3, dn = this._done;
+    return (this.cfg.appliances || []).filter((a) => dn[a.entity] && Date.now() - dn[a.entity] < hrs * 3600e3).map((a) => ({ a, t: new Date(dn[a.entity]) }));
+  }
+  solarNow() { return this._solar(); }
+
   wake() { this.last = Date.now(); this._set('awake'); }
 
   _clock() {
@@ -169,9 +177,8 @@ export class IdleScreen {
     q('.h3-ssol').style.display = so ? '' : 'none';
     if (so) { q('.h3-ssol b').textContent = so.w >= 1000 ? `${nf(so.w / 1000, 2)} kW` : `${nf(so.w, 0)} W`; q('.h3-ssol small').textContent = so.back > 0 ? `Zon · ${nf(so.back, 0)} W terug` : so.estimate ? 'Zon (geschat)' : 'Zonnepanelen'; }
     // klaar-meldingen
-    const hrs = Number(this.cfg.done_hours) || 3, dn = this._done || {};
-    const items = (this.cfg.appliances || []).filter((a) => dn[a.entity] && Date.now() - dn[a.entity] < hrs * 3600e3);
-    const html = items.map((a) => { const t = new Date(dn[a.entity]); return `<div class="h3-dn"><span class="h3-dot"></span><span class="h3-ic">${si(a.icon || 'wash')}</span><span><b>${a.name || a.entity} is klaar</b><small>sinds ${p2(t.getHours())}:${p2(t.getMinutes())}</small></span></div>`; }).join('');
+    const items = this.doneItems();
+    const html = items.map(({ a, t }) => { return `<div class="h3-dn"><span class="h3-dot"></span><span class="h3-ic">${si(a.icon || 'wash')}</span><span><b>${a.name || a.entity} is klaar</b><small>sinds ${p2(t.getHours())}:${p2(t.getMinutes())}</small></span></div>`; }).join('');
     if (q('.h3-done').dataset.h !== html) { q('.h3-done').dataset.h = html; q('.h3-done').innerHTML = html; }
     // quote van de dag
     const ql = [...(this.cfg.quotes_replace ? [] : QUOTES), ...(this.cfg.quotes || [])], qd = quoteOfDay(ql, d), qk = qd ? qd.join('|') : '';
@@ -259,7 +266,9 @@ export const IDLE_STYLE = `
 .h3-dn .h3-ic { color:#c4b5fd; background: rgba(167,139,250,.14); width:36px; height:36px; }
 .h3-dn b { display:block; font-size:clamp(15px, 1.7vw, 19px); font-weight:500; }
 .h3-dn small { display:block; font-size:12px; opacity:.55; margin-top:1px; }
-.h3-dot { width:8px; height:8px; border-radius:50%; background:#c4b5fd; box-shadow:0 0 10px #a78bfa; animation: h3pulse 2.4s ease-in-out infinite; }
+.h3-ssol .h3-dot { background:#4ade80; box-shadow:0 0 12px #22c55e, 0 0 4px #4ade80; margin-right:-2px; }
+.h3-ssol .h3-ic { color:#6fdc9a; background: rgba(74,222,128,.12); box-shadow: 0 0 18px rgba(74,222,128,.25); }
+.h3-dot { flex:none; width:8px; height:8px; border-radius:50%; background:#c4b5fd; box-shadow:0 0 10px #a78bfa; animation: h3pulse 2.4s ease-in-out infinite; }
 @keyframes h3pulse { 50% { opacity:.25; transform:scale(.7); } }
 .h3-sq { margin:clamp(28px, 5vh, 52px) 0 0; max-width:min(760px, 74%); text-align:center; }
 .h3-sq blockquote { margin:0; font-family: 'Inter', -apple-system, 'SF Pro Display', system-ui, 'Segoe UI', Roboto, sans-serif; font-style:normal; font-weight:300; font-size:clamp(18px, 2.2vw, 27px); line-height:1.45; letter-spacing:-.005em; color:#eef1f6; opacity:.78; text-wrap:balance; }

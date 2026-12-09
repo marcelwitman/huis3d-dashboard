@@ -392,6 +392,29 @@
           "position": "bottom"
         },
         {
+          "source": "solar_now",
+          "name": "Zon wekt op",
+          "icon": "sun",
+          "tone": "green",
+          "position": "bottom"
+        },
+        {
+          "source": "done",
+          "entity": "binary_sensor.wasmachine_draait",
+          "name": "Wasmachine",
+          "icon": "wash",
+          "tone": "violet",
+          "position": "bottom"
+        },
+        {
+          "source": "done",
+          "entity": "sensor.keuken_droger_machinestatus",
+          "name": "Droger",
+          "icon": "wash",
+          "tone": "violet",
+          "position": "bottom"
+        },
+        {
           "entity": "binary_sensor.schuurtje_deur_schuurtje_deur",
           "name": "Deur schuurtje",
           "icon": "door",
