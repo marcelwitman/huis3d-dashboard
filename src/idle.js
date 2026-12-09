@@ -12,12 +12,14 @@
 //   "deep_level": 0.93,
 //   "night_start": "23:00", "night_end": "06:30",
 //   "night_after": 30,        // seconden tot het slaapscherm 's nachts
+//   "quotes": [["tekst", "wie"]], // eigen quotes erbij ("quotes_replace": true = alleen die)
 //   "night_entity": null,     // bv. input_boolean.slapen: 'on' = nacht, los van de tijden
 //   "home_after": 300         // seconden tot terug naar het Huis-tabblad (0 = uit)
 // }
 
 import { wx, WX_NL } from './pages.js';
 import { si } from './thermo.js';
+import { QUOTES, quoteOfDay } from './quotes.js';
 
 const DEF = { users: ['ipad'], style: 'dim', dim_after: 120, dim_level: 0.75, deep_after: 600, deep_level: 0.93, night_start: '23:00', night_end: '06:30', night_after: 30, night_entity: null, home_after: 300 };
 const EVENTS = ['pointerdown', 'touchstart', 'keydown', 'wheel'];
@@ -57,6 +59,7 @@ export class IdleScreen {
             <div class="h3-sin"><span class="h3-ic">${si('temp')}</span><div><b></b><small>Binnen</small></div></div>
             <div class="h3-spw"><span class="h3-ic">${si('bolt')}</span><div><b></b><small>Verbruik nu</small></div></div>
           </div>
+          <figure class="h3-sq"><blockquote></blockquote><figcaption></figcaption></figure>
         </div>
       </div>
       <div class="h3-iclock"><div class="h3-it"></div><div class="h3-id"></div></div>`;
@@ -139,6 +142,12 @@ export class IdleScreen {
     const pw = num(card._config?.pages?.find((x) => x.type === 'energy')?.power);
     q('.h3-spw b').textContent = pw != null ? (Math.abs(pw) >= 1000 ? `${nf(pw / 1000, 1)} kW` : `${nf(pw, 0)} W`) : '—';
     q('.h3-spw').style.display = pw != null ? '' : 'none';
+    // quote van de dag
+    const ql = [...(this.cfg.quotes_replace ? [] : QUOTES), ...(this.cfg.quotes || [])], qd = quoteOfDay(ql, d), qk = qd ? qd.join('|') : '';
+    if (q('.h3-sq').dataset.k !== qk) {
+      q('.h3-sq').dataset.k = qk; q('.h3-sq').style.display = qd ? '' : 'none';
+      if (qd) { q('.h3-sq blockquote').textContent = qd[0]; q('.h3-sq figcaption').textContent = qd[1] || ''; }
+    }
     // langzaam verschuiven tegen inbranden
     const k = Math.floor(d.getTime() / 60000);
     el.style.setProperty('--sx', `${Math.sin(k / 7) * 6}%`); el.style.setProperty('--sy', `${Math.cos(k / 11) * 7}%`);
@@ -199,4 +208,10 @@ export const IDLE_STYLE = `
 .h3-wi svg { width:clamp(38px, 4.6vw, 52px); height:auto; display:block; }
 .h3-ic { width:clamp(32px, 3.6vw, 42px); height:clamp(32px, 3.6vw, 42px); border-radius:50%; display:grid; place-items:center; color:#ffc857; background: rgba(255,200,87,.08); }
 .h3-ic svg { width:55%; height:55%; }
+.h3-sq { margin:clamp(28px, 5vh, 52px) 0 0; max-width:min(760px, 74%); text-align:center; }
+.h3-sq blockquote { margin:0; font-family: 'Iowan Old Style', 'Palatino', Georgia, serif; font-style:italic; font-weight:400; font-size:clamp(18px, 2.3vw, 28px); line-height:1.4; color:#e8e2d2; opacity:.82; text-wrap:balance; }
+.h3-sq blockquote::before { content:'“'; color:#ffc857; opacity:.8; margin-right:.08em; }
+.h3-sq blockquote::after { content:'”'; color:#ffc857; opacity:.8; margin-left:.04em; }
+.h3-sq figcaption { margin-top:12px; font-size:clamp(11px, 1.2vw, 14px); letter-spacing:.16em; text-transform:uppercase; color:#ffc857; opacity:.6; }
+.h3-sq figcaption::before { content:''; display:inline-block; width:22px; height:1px; background:currentColor; vertical-align:middle; margin-right:10px; opacity:.7; }
 `;
