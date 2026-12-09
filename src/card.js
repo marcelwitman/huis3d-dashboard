@@ -247,6 +247,7 @@ class Huis3dCard extends HTMLElement {
     this._fit(); setTimeout(this._onFit, 300); setTimeout(this._onFit, 1500);
   }
   disconnectedCallback() {
+    this._hro?.disconnect();
     (this._fcUnsub || []).forEach((u) => { try { u(); } catch (e) { /* */ } }); this._fcUnsub = []; this._fcSubbed = false;
     this._scene?.stop();
     this._pageObj?.destroy(); this._pageObj = null;
@@ -363,6 +364,23 @@ class Huis3dCard extends HTMLElement {
     const hm = (x) => new Date(x).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
     const sunTxt = now < sun.rise ? `zon op ${hm(sun.rise)}` : now < sun.set ? `zon onder ${hm(sun.set)}` : `zon op ${hm(sun.rise + 864e5)}`;
     el.querySelector('.wsf').innerHTML = `<span class="${rain.length ? 'rain' : 'dry'}">${rain.length ? `Regen vanaf ${hm(Date.parse(rain[0].datetime))}` : 'Droog komende 12 uur'}</span><span>${sunTxt}</span>`;
+  }
+
+  // ---------- weerkaart even hoog als de thermostaat (naast elkaar, bovenaan) ----------
+  _syncHeights() {
+    this._hro?.disconnect();
+    const root = this.shadowRoot, th = root.querySelector('.col.left .card.thermo'), ws = root.querySelector('.col.right .card.wsum');
+    if (!th || !ws) return;
+    const sync = () => {
+      th.style.minHeight = ''; ws.style.minHeight = '';
+      if (window.matchMedia('(max-width: 900px)').matches) return;
+      const h = Math.max(th.offsetHeight, ws.offsetHeight);
+      th.style.minHeight = ws.style.minHeight = h + 'px';
+    };
+    let raf = 0;
+    this._hro = new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(sync); });
+    this._hro.observe(th); this._hro.observe(ws);
+    sync();
   }
 
   // ---------- wie is er thuis: ronde fotootjes in de header, alleen wie thuis is ----------
@@ -534,6 +552,7 @@ class Huis3dCard extends HTMLElement {
       el.addEventListener('click', go); el.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
     });
     root.querySelectorAll('.card.thermo').forEach((el) => bindThermo(this, el, s.cards[+el.dataset.idx]));
+    this._syncHeights();
     root.querySelectorAll('.card.clim').forEach((el) => bindClimate(this, el, s.cards[+el.dataset.idx]));
     root.querySelectorAll('.row .chip').forEach((el) => {
       const cd = s.cards[+el.dataset.idx];
@@ -813,7 +832,8 @@ class Huis3dCard extends HTMLElement {
   _tickClock() {
     const r = this.shadowRoot; if (!r.querySelector('.time')) return;
     const d = new Date();
-    r.querySelectorAll('.time').forEach((e) => { e.textContent = d.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' }); });
+    const p2 = (n) => String(n).padStart(2, '0'), tk = `${p2(d.getHours())}${p2(d.getMinutes())}`;
+    r.querySelectorAll('.time').forEach((e) => { if (e.dataset.t !== tk) { e.dataset.t = tk; e.innerHTML = `<b>${p2(d.getHours())}</b><i>:</i><span>${p2(d.getMinutes())}</span>`; } });
     r.querySelectorAll('.date').forEach((e) => { e.textContent = d.toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' }); });
     if (this._pageObj && this._hass) this._pageObj.update();
     const s = this._config?.slides[this._slide];
@@ -877,10 +897,15 @@ nav button { all:unset; cursor:pointer; display:flex; align-items:center; gap:8p
 nav button svg, nav button ha-icon { width:18px; height:18px; --mdc-icon-size:18px; }
 nav button:hover { background: rgba(255,255,255,.08); }
 nav button.active { color:#fff; background: rgba(255,255,255,.12); box-shadow: 0 0 0 1px rgba(255,255,255,.22); }
-.clock { text-align:right; pointer-events:auto; }
-.time { font-size:24px; font-weight:600; font-variant-numeric: tabular-nums; }
-.date { font-size:12.5px; opacity:.7; text-transform:capitalize; }
-.col { display:flex; flex-direction:column; gap:12px; justify-content:center; }
+.clock { text-align:right; pointer-events:auto; display:flex; flex-direction:column; align-items:flex-end; gap:5px; }
+.time { display:flex; align-items:baseline; font-size:38px; line-height:.95; font-weight:200; letter-spacing:-.03em; font-variant-numeric: tabular-nums; color:#f2f4f7; }
+.time b { font-weight:300; color:#ffc857; text-shadow: 0 0 18px rgba(255,200,87,.35); }
+.time i { font-style:normal; color:#ffc857; margin:0 1px; transform: translateY(-.06em); animation: tblink 2s steps(1) infinite; }
+@keyframes tblink { 50% { opacity:.25; } }
+@media (prefers-reduced-motion: reduce) { .time i { animation:none; } }
+.date { display:flex; align-items:center; gap:8px; font-size:10.5px; font-weight:500; letter-spacing:.16em; text-transform:uppercase; color: rgba(255,255,255,.55); }
+.date::before { content:''; width:18px; height:2px; border-radius:2px; background:#ffc857; }
+.col { display:flex; flex-direction:column; gap:12px; justify-content:flex-start; }
 .left { grid-area:left; } .right { grid-area:right; }
 .row { grid-area:bottom; display:flex; gap:12px; justify-content:center; flex-wrap:wrap; }
 .row .card { flex: 1 1 170px; max-width: 240px; }
@@ -927,7 +952,7 @@ nav button.active { color:#fff; background: rgba(255,255,255,.12); box-shadow: 0
 .rotb.on svg { animation: spin360 7s linear infinite; }
 @keyframes spin360 { from { transform: rotateY(0deg); } to { transform: rotateY(360deg); } }
 @media (prefers-reduced-motion: reduce) { .rotb.on svg { animation:none; } }
-.card.wsum { flex-direction:column; align-items:stretch; gap:12px; padding:14px 16px; }
+.card.wsum { flex-direction:column; align-items:stretch; justify-content:space-between; gap:12px; padding:14px 16px; box-sizing:border-box; }
 .wsh { display:flex; justify-content:space-between; font-size:12.5px; opacity:.6; } .wsgo { font-size:14px; line-height:1; }
 .wsn { display:flex; align-items:center; gap:10px; } .wsi .wx { width:40px; height:40px; display:block; }
 .wst { display:flex; align-items:flex-start; } .wst .v { font-size:32px; font-weight:300; letter-spacing:-.02em; line-height:1; } .wst .u { font-size:16px; font-weight:300; opacity:.6; }
@@ -973,15 +998,15 @@ nav.io.off { display:none; }
 
 .ui { grid-template-columns: minmax(220px, 268px) 1fr minmax(220px, 268px); }
 /* ---------- thermostaat ---------- */
-.card.thermo { flex-direction:column; align-items:stretch; gap:8px; cursor:default; padding:14px 14px 12px; --glow:transparent; }
+.card.thermo { flex-direction:column; align-items:stretch; gap:6px; cursor:default; padding:12px 12px 10px; --glow:transparent; }
 .card.thermo:hover { transform:none; background: rgba(20,22,26,.55); }
 .thh { display:flex; justify-content:space-between; align-items:center; font-size:12.5px; } .thn { opacity:.75; }
 .thpw { all:unset; cursor:pointer; width:28px; height:28px; border-radius:9px; display:grid; place-items:center; color:#8d97a8; background: rgba(255,255,255,.06); transition: all .25s; }
 .thpw svg { width:15px; height:15px; } .thpw.on { color:#ffb36b; background: rgba(255,160,90,.14); box-shadow: 0 0 0 1px rgba(255,160,90,.35); }
 .thz { display:flex; gap:2px; padding:2px; border-radius:11px; background: rgba(255,255,255,.06); }
-.thz button { all:unset; cursor:pointer; flex:1; text-align:center; font-size:11.5px; padding:5px 6px; border-radius:9px; opacity:.65; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; transition: all .2s; }
+.thz button { all:unset; cursor:pointer; flex:1; text-align:center; font-size:11px; padding:4px 6px; border-radius:9px; opacity:.65; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; transition: all .2s; }
 .thz button.on { opacity:1; background: rgba(255,255,255,.13); }
-.dialw { position:relative; width:100%; max-width:216px; margin:0 auto; aspect-ratio:1; }
+.dialw { position:relative; width:100%; max-width:176px; margin:0 auto; aspect-ratio:1; }
 .dialw::before { content:''; position:absolute; inset:22%; border-radius:50%; background: radial-gradient(circle, var(--glow) 0%, transparent 70%); opacity:.1; transition: background .6s; pointer-events:none; }
 .dial { position:absolute; inset:0; width:100%; height:100%; overflow:visible; touch-action:none; }
 .dial .tks line { stroke: rgba(255,255,255,.14); stroke-width:1; stroke-linecap:round; }
@@ -994,28 +1019,28 @@ nav.io.off { display:none; }
 .thermo.off .val { opacity:.18; } .thermo.off .knob { opacity:.5; }
 .dc { position:absolute; inset:28% 18% 26%; display:flex; flex-direction:column; align-items:center; justify-content:center; cursor:pointer; text-align:center; }
 .dl { font-size:10.5px; letter-spacing:.14em; text-transform:uppercase; opacity:.55; }
-.dt { display:flex; align-items:flex-start; line-height:1; margin:3px 0 4px; } .dv { font-size:44px; font-weight:250; letter-spacing:-.03em; font-variant-numeric: tabular-nums; } .du { font-size:14px; opacity:.55; margin-top:5px; margin-left:2px; }
+.dt { display:flex; align-items:flex-start; line-height:1; margin:3px 0 4px; } .dv { font-size:36px; font-weight:250; letter-spacing:-.03em; font-variant-numeric: tabular-nums; } .du { font-size:14px; opacity:.55; margin-top:5px; margin-left:2px; }
 .dn { display:flex; flex-direction:column; align-items:center; gap:2px; font-size:11.5px; opacity:.8; } .dn b { font-weight:600; }
 .dn .act { font-size:10.5px; padding:1px 8px; border-radius:20px; background: rgba(255,255,255,.08); } .dn .act.heating { color:#ffb36b; background: rgba(255,150,80,.16); }
-.thb { all:unset; cursor:pointer; position:absolute; bottom:3%; width:34px; height:34px; border-radius:50%; display:grid; place-items:center; background: rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.12); transition: background .2s; }
+.thb { all:unset; cursor:pointer; position:absolute; bottom:2%; width:30px; height:30px; border-radius:50%; display:grid; place-items:center; background: rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.12); transition: background .2s; }
 .thb:hover { background: rgba(255,255,255,.16); } .thb:active { transform: scale(.94); } .thb svg { width:16px; height:16px; }
 .thb.minus { left:16%; } .thb.plus { right:16%; }
 .thp { display:flex; gap:6px; }
-.thp button { all:unset; cursor:pointer; flex:1; display:flex; flex-direction:column; align-items:center; gap:3px; padding:8px 2px 7px; border-radius:12px; font-size:11.5px; color:#c9d0dc; background: rgba(255,255,255,.05); border:1px solid transparent; transition: all .25s; }
-.thp button svg { width:18px; height:18px; }
+.thp button { all:unset; cursor:pointer; flex:1; display:flex; flex-direction:column; align-items:center; gap:3px; padding:6px 2px 5px; border-radius:11px; font-size:11px; color:#c9d0dc; background: rgba(255,255,255,.05); border:1px solid transparent; transition: all .25s; }
+.thp button svg { width:16px; height:16px; }
 .thp button:hover { background: rgba(255,255,255,.1); }
 .thp button.on { color:#fff; border-color: color-mix(in srgb, var(--pc) 70%, transparent); background: color-mix(in srgb, var(--pc) 20%, transparent); box-shadow: 0 0 16px color-mix(in srgb, var(--pc) 30%, transparent); }
 .thp button.on svg { color: var(--pc); }
 /* ---------- binnenklimaat ---------- */
-.card.clim { flex-direction:column; align-items:stretch; gap:2px; cursor:default; padding:12px 12px 8px; }
+.card.clim { flex-direction:column; align-items:stretch; gap:0; cursor:default; padding:10px 10px 6px; }
 .card.clim:hover { transform:none; background: rgba(20,22,26,.55); }
 .clh { display:flex; justify-content:space-between; align-items:center; font-size:12.5px; opacity:.75; padding:0 4px 4px; }
 .clhu { display:flex; align-items:center; gap:4px; opacity:.7; } .clhu svg { width:13px; height:13px; } .clhu i { width:1px; height:10px; background: rgba(255,255,255,.3); margin:0 3px; }
-.clr { all:unset; cursor:pointer; display:grid; grid-template-columns: 1fr auto 74px; align-items:center; gap:10px; padding:7px 4px; border-radius:10px; transition: background .2s; }
+.clr { all:unset; cursor:pointer; display:grid; grid-template-columns: 1fr auto 64px; align-items:center; gap:8px; padding:5px 4px; border-radius:10px; transition: background .2s; }
 .clr + .clr { border-top:1px solid rgba(255,255,255,.06); }
 .clr:hover { background: rgba(255,255,255,.07); }
-.cln { font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.clt { font-size:13px; opacity:.85; font-variant-numeric: tabular-nums; } .clt b { font-size:18px; font-weight:600; }
+.cln { font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.clt { font-size:13px; opacity:.85; font-variant-numeric: tabular-nums; } .clt b { font-size:16px; font-weight:600; }
 .clv { display:flex; align-items:center; gap:6px; justify-content:flex-end; font-size:12.5px; font-variant-numeric: tabular-nums; opacity:.85; }
 .clb { flex:1; height:4px; border-radius:2px; background: rgba(255,255,255,.1); overflow:hidden; } .clb i { display:block; height:100%; border-radius:2px; background:#6fb2ff; transition: width .6s; }
 .clr.humid .clb i { background:#ffb26b; } .clr.humid .clv span { color:#ffc48e; }
