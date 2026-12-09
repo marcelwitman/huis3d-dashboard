@@ -8,6 +8,8 @@
     ],
     "dim_after": 120,
     "dim_level": 0.75,
+    "deep_after": 600,
+    "deep_level": 0.93,
     "night_start": "23:00",
     "night_end": "06:30",
     "night_after": 30,
