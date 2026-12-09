@@ -5,6 +5,7 @@
 // Config in dashboard.json (alles optioneel):
 // "idle": {
 //   "users": ["ipad"],        // alleen actief voor deze HA-gebruikers (of met ?wall in de URL)
+//   "style": "screensaver",   // "screensaver" (klok, weer, binnen, verbruik) of "dim" (alleen donkerder)
 //   "dim_after": 120,         // seconden tot dimmen overdag
 //   "dim_level": 0.75,        // 0 = niet donkerder, 1 = helemaal zwart
 //   "deep_after": 600,        // seconden tot de tweede, donkerdere stand (0 = uit)
@@ -15,8 +16,13 @@
 //   "home_after": 300         // seconden tot terug naar het Huis-tabblad (0 = uit)
 // }
 
-const DEF = { users: ['ipad'], dim_after: 120, dim_level: 0.75, deep_after: 600, deep_level: 0.93, night_start: '23:00', night_end: '06:30', night_after: 30, night_entity: null, home_after: 300 };
+import { wx, WX_NL } from './pages.js';
+import { si } from './thermo.js';
+
+const DEF = { users: ['ipad'], style: 'dim', dim_after: 120, dim_level: 0.75, deep_after: 600, deep_level: 0.93, night_start: '23:00', night_end: '06:30', night_after: 30, night_entity: null, home_after: 300 };
 const EVENTS = ['pointerdown', 'touchstart', 'keydown', 'wheel'];
+const nf = (v, d) => Number(v).toLocaleString('nl-NL', { maximumFractionDigits: d, minimumFractionDigits: d });
+const p2 = (n) => String(n).padStart(2, '0');
 const mins = (s) => { const [h, m] = String(s || '0:0').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
 
 export class IdleScreen {
@@ -40,7 +46,20 @@ export class IdleScreen {
   attach(root) {
     this.el = document.createElement('div');
     this.el.className = 'h3-idle';
-    this.el.innerHTML = '<div class="h3-iclock"><div class="h3-it"></div><div class="h3-id"></div></div>';
+    this.el.innerHTML = `
+      <div class="h3-ss">
+        <div class="h3-aur"><i></i><i></i><i></i></div>
+        <div class="h3-sc">
+          <div class="h3-st"></div>
+          <div class="h3-sd"></div>
+          <div class="h3-si">
+            <div class="h3-sw"><span class="h3-wi"></span><div><b></b><small></small></div></div>
+            <div class="h3-sin"><span class="h3-ic">${si('temp')}</span><div><b></b><small>Binnen</small></div></div>
+            <div class="h3-spw"><span class="h3-ic">${si('bolt')}</span><div><b></b><small>Verbruik nu</small></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="h3-iclock"><div class="h3-it"></div><div class="h3-id"></div></div>`;
     const wake = (e) => { e.preventDefault(); e.stopPropagation(); this.wake(); };
     this.el.addEventListener('pointerdown', wake);
     this.el.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); });
@@ -76,6 +95,7 @@ export class IdleScreen {
     else if (!night && idle >= c.dim_after) want = 'dim';
     if (want !== this.mode) this._set(want);
     if (this.mode === 'night') this._clock();
+    if (this._ss()) this._saver();
   }
 
   wake() { this.last = Date.now(); this._set('awake'); }
@@ -90,13 +110,49 @@ export class IdleScreen {
     this.el.style.setProperty('--dy', `${((k * 53) % 25) - 12}%`);
   }
 
+  _ss() { return this.cfg.style === 'screensaver' && (this.mode === 'dim' || this.mode === 'deep'); }
+
+  // Screensaver: klok, datum, buiten, binnen en verbruik; schuift elke minuut een klein stukje op.
+  _saver() {
+    const card = this.card, el = this.el, d = new Date(), q = (s) => el.querySelector(s);
+    const tk = `${p2(d.getHours())}${p2(d.getMinutes())}`;
+    if (q('.h3-st').dataset.t !== tk) { q('.h3-st').dataset.t = tk; q('.h3-st').innerHTML = `<b>${p2(d.getHours())}</b><i>:</i><span>${p2(d.getMinutes())}</span>`; }
+    q('.h3-sd').textContent = d.toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' });
+    const num = (id) => { const v = Number(card._st(id)?.state); return id && card._st(id) && !isNaN(v) ? v : null; };
+    // buiten
+    const wc = card._wxCfg?.() || {}, ws = card._st(wc.weather), night = card._st(card._config?.sun_entity || 'sun.sun')?.state === 'below_horizon';
+    const t = num(wc.temperature) ?? (ws?.attributes.temperature != null ? Number(ws.attributes.temperature) : null);
+    const key = `${ws?.state}${night}`;
+    if (q('.h3-wi').dataset.k !== key) { q('.h3-wi').dataset.k = key; q('.h3-wi').innerHTML = ws ? wx(ws.state, night) : ''; }
+    const d0 = (card._fc?.daily || [])[0];
+    q('.h3-sw b').textContent = t != null ? `${nf(t, 0)}°` : '—';
+    q('.h3-sw small').textContent = `${WX_NL[ws?.state] || ws?.state || 'Buiten'}${d0 ? ` · ${nf(d0.templow ?? d0.temperature, 0)}°/${nf(d0.temperature, 0)}°` : ''}`;
+    // binnen: eerste ruimte van de binnenklimaat-kaart, anders de thermostaat
+    const cards = (card._config?.slides || []).flatMap((x) => x.cards || []);
+    const room = cards.find((x) => x.climate)?.climate?.[0];
+    const th = cards.find((x) => x.thermostat)?.thermostat, thId = th?.zones?.[0]?.entities?.[0] || th?.entity;
+    const ti = num(room?.temperature) ?? (card._st(thId)?.attributes.current_temperature ?? null);
+    q('.h3-sin b').textContent = ti != null ? `${nf(ti, 1)}°` : '—';
+    q('.h3-sin small').textContent = room?.name || 'Binnen';
+    q('.h3-sin').style.display = ti != null ? '' : 'none';
+    // verbruik
+    const pw = num(card._config?.pages?.find((x) => x.type === 'energy')?.power);
+    q('.h3-spw b').textContent = pw != null ? (Math.abs(pw) >= 1000 ? `${nf(pw / 1000, 1)} kW` : `${nf(pw, 0)} W`) : '—';
+    q('.h3-spw').style.display = pw != null ? '' : 'none';
+    // langzaam verschuiven tegen inbranden
+    const k = Math.floor(d.getTime() / 60000);
+    el.style.setProperty('--sx', `${Math.sin(k / 7) * 6}%`); el.style.setProperty('--sy', `${Math.cos(k / 11) * 7}%`);
+  }
+
   _set(mode, init) {
     const prev = this.mode; this.mode = mode;
     if (!this.el) return;
     this.el.dataset.mode = mode;
+    this.el.dataset.style = this.cfg.style === 'screensaver' ? 'ss' : 'dim';
     const lv = (v) => String(Math.min(1, Math.max(0, Number(v) || 0)));
     this.el.style.setProperty('--dim', lv(this.cfg.dim_level)); this.el.style.setProperty('--deep', lv(this.cfg.deep_level));
     if (mode === 'night') this._clock();
+    if (this._ss()) this._saver();
     if (init || prev === mode) return;
     // 3D-animatie stilzetten als het scherm gedimd of uit is: scheelt warmte en stroom
     const onHouse = this.card._config?.pages?.[this.card._page]?.type === 'house';
@@ -114,4 +170,33 @@ export const IDLE_STYLE = `
 .h3-idle[data-mode="night"] .h3-iclock { opacity:.55; }
 .h3-idle .h3-it { font-size:clamp(64px, 12vw, 150px); font-weight:200; letter-spacing:-.03em; font-variant-numeric: tabular-nums; line-height:1; }
 .h3-idle .h3-id { margin-top:10px; font-size:clamp(14px, 1.8vw, 22px); font-weight:300; opacity:.7; }
+/* screensaver */
+.h3-ss { position:absolute; inset:0; opacity:0; transition: opacity 1.6s ease; overflow:hidden; background: radial-gradient(130% 100% at 50% 40%, #12141a 0%, #07080b 60%, #030304 100%); }
+.h3-idle[data-style="ss"][data-mode="dim"], .h3-idle[data-style="ss"][data-mode="deep"] { background: rgba(0,0,0,0); }
+.h3-idle[data-style="ss"][data-mode="dim"] .h3-ss { opacity:1; }
+.h3-idle[data-style="ss"][data-mode="deep"] .h3-ss { opacity:1; }
+.h3-idle[data-style="ss"][data-mode="deep"] .h3-sc, .h3-idle[data-style="ss"][data-mode="deep"] .h3-aur { opacity:.38; transition: opacity 4s ease; }
+.h3-aur { position:absolute; inset:0; transition: opacity 4s ease; }
+.h3-aur i { position:absolute; width:70vmax; height:70vmax; border-radius:50%; opacity:.5; will-change: transform; }
+.h3-aur i:nth-child(1) { left:-20vmax; top:-25vmax; background: radial-gradient(circle, rgba(255,200,87,.20) 0%, rgba(255,200,87,0) 62%); animation: h3a 70s ease-in-out infinite alternate; }
+.h3-aur i:nth-child(2) { right:-25vmax; bottom:-30vmax; background: radial-gradient(circle, rgba(90,140,255,.16) 0%, rgba(90,140,255,0) 62%); animation: h3b 90s ease-in-out infinite alternate; }
+.h3-aur i:nth-child(3) { left:30vmax; top:20vmax; width:50vmax; height:50vmax; background: radial-gradient(circle, rgba(255,140,80,.11) 0%, rgba(255,140,80,0) 62%); animation: h3c 110s ease-in-out infinite alternate; }
+@keyframes h3a { to { transform: translate(28vmax, 18vmax) scale(1.15); } }
+@keyframes h3b { to { transform: translate(-30vmax, -14vmax) scale(.9); } }
+@keyframes h3c { to { transform: translate(-26vmax, 10vmax) scale(1.2); } }
+.h3-sc { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; transform: translate(var(--sx,0), var(--sy,0)); transition: transform 50s linear, opacity 4s ease; color:#eef1f6; }
+.h3-st { display:flex; align-items:baseline; font-size:clamp(90px, 17vw, 210px); font-weight:200; letter-spacing:-.04em; line-height:.9; font-variant-numeric: tabular-nums; }
+.h3-st b { font-weight:250; color:#ffc857; text-shadow: 0 0 40px rgba(255,200,87,.25); }
+.h3-st i { font-style:normal; color:#ffc857; margin:0 .02em; transform: translateY(-.06em); animation: h3blink 2s steps(1) infinite; }
+.h3-st span { color:#f2f4f7; }
+@keyframes h3blink { 50% { opacity:.25; } }
+.h3-sd { margin-top:14px; font-size:clamp(15px, 2vw, 24px); font-weight:300; letter-spacing:.18em; text-transform:uppercase; opacity:.55; }
+.h3-si { display:flex; gap:clamp(18px, 4vw, 56px); margin-top:clamp(28px, 5vh, 56px); padding:16px 28px; border-radius:24px; background: rgba(255,255,255,.035); border:1px solid rgba(255,255,255,.06); }
+.h3-si > div { display:flex; align-items:center; gap:12px; }
+.h3-si > div + div { padding-left:clamp(18px, 4vw, 56px); border-left:1px solid rgba(255,255,255,.08); }
+.h3-si b { display:block; font-size:clamp(20px, 2.6vw, 30px); font-weight:300; font-variant-numeric: tabular-nums; line-height:1.1; }
+.h3-si small { display:block; font-size:clamp(11px, 1.2vw, 14px); opacity:.5; margin-top:2px; white-space:nowrap; }
+.h3-wi svg { width:clamp(38px, 4.6vw, 52px); height:auto; display:block; }
+.h3-ic { width:clamp(32px, 3.6vw, 42px); height:clamp(32px, 3.6vw, 42px); border-radius:50%; display:grid; place-items:center; color:#ffc857; background: rgba(255,200,87,.08); }
+.h3-ic svg { width:55%; height:55%; }
 `;
