@@ -180,8 +180,11 @@ export function buildHouse() {
   { const m = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.07, 6, 20), M(0xb59a72)); m.position.set(1.95, 1.55, 7.84); G.add(m); }
 
   // zadeldak met puntgevels voor en achter
-  const gs = new THREE.Shape([[0, 2.75], [5.88, 2.75], [5.88, EAVE], [2.94, RID], [0, EAVE]].map((p) => new THREE.Vector2(p[0], p[1])));
-  const gables = []; for (const z of [-0.125, D - 0.135]) { const back = z > 0; const g = new THREE.Mesh(new THREE.ExtrudeGeometry(gs, { depth: back ? 0.27 : 0.25, bevelEnabled: false }), back ? mat.render : mat.brick); g.position.z = z; g.castShadow = g.receiveShadow = true; G.add(g); gables.push(g); }
+  // puntgevel: ExtrudeGeometry heeft UV's in meters, dus de herhaling omrekenen naar die van de muur eronder
+  // (muur voor: 3 x over 6,13 m breed, 2,2 x over 3,2 m hoog) zodat stenen even groot zijn en de lagen doorlopen
+  mat.brickGable = M(0xffffff, { map: brickTex(0x9a5236, 3 / 6.13, 2.2 / EAVE) });
+  const gs = new THREE.Shape([[0, EAVE], [5.88, EAVE], [2.94, RID]].map((p) => new THREE.Vector2(p[0], p[1])));
+  const gables = []; for (const z of [-0.125, D - 0.135]) { const back = z > 0; const g = new THREE.Mesh(new THREE.ExtrudeGeometry(gs, { depth: back ? 0.27 : 0.25, bevelEnabled: false }), back ? mat.render : mat.brickGable); g.position.z = z; g.castShadow = g.receiveShadow = true; G.add(g); gables.push(g); }
   const ang = Math.atan2(RID - EAVE + 0.25, 2.94 + 0.35), L = Math.hypot(RID - EAVE + 0.25, 3.29), RD = D + 0.7;
   mat.roof.map = tileTex(L, RD / 0.9); mat.tile.map = tileTex(2.7, 5.6 / 0.9);
   function slope(left, parent, m = mat.roof) {
