@@ -192,6 +192,7 @@ export class HouseScene {
     this.scene.environmentIntensity = night ? 0.1 : 0.45;
     this._applyWx();
     this._applyLights();
+    this._blindTarget = night ? 1 : 0;
   }
   // weer: { rain, snow, fog, wind (0..1), windDir (graden), clouds (0..1) }
   setWeather(w) { this.wx = { ...this.wx, ...w }; this.fx?.set(w); this._applyWx(); if (this._lastSky) this.setSky(...this._lastSky); }
@@ -305,6 +306,9 @@ export class HouseScene {
     const dt = this._lt ? Math.min(0.1, (t - this._lt) / 1000) : 0; this._lt = t;
     for (const f of Object.values(this.flows || {})) if (f.g.visible) f.tex.offset.x -= f.speed * dt;
     this.fx?.tick(t, dt, this.night);
+    // rolgordijnen woonkamer: 's avonds rustig dicht, overdag weer half open
+    const bt = this._blindTarget ?? 0, bk = this._blindK ?? 0;
+    if (Math.abs(bt - bk) > 0.001 || this._blindK == null) { this._blindK = this._blindK == null ? bt : bk + Math.sign(bt - bk) * Math.min(Math.abs(bt - bk), dt * 0.25); this.house.setBlinds?.(this._blindK); }
     this.controls.update();
     this._fadeTrees();
     this.renderer.render(this.scene, this.camera);

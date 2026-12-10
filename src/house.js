@@ -386,9 +386,18 @@ export function buildHouse() {
     const t = bambooTex.clone(); t.needsUpdate = true; t.repeat.set(1, bh / 0.5);
     const m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.95, emissive: 0xffb35c, emissiveMap: t, emissiveIntensity: 0 });
     out.wins[wi.room].push(m);
-    box(w, bh, 0.012, x, cy, face + dir * 0.016, m, WG, false);
-    box(w, 0.04, 0.02, x, cy + bh / 2, face + dir * 0.02, M(0x8a6436), WG, false); box(w, 0.03, 0.02, x, cy - bh / 2, face + dir * 0.02, M(0x8a6436), WG, false);
+    const pane = box(w, bh, 0.012, x, cy, face + dir * 0.016, m, WG, false);
+    const rt = box(w, 0.04, 0.02, x, cy + bh / 2, face + dir * 0.02, M(0x8a6436), WG, false), rb = box(w, 0.03, 0.02, x, cy - bh / 2, face + dir * 0.02, M(0x8a6436), WG, false);
+    (out.blinds = out.blinds || []).push({ pane, rt, rb, t, y0, h, top, bot, bh0: bh });
     box(w, h, 0.01, x, yc, face + dir * 0.05, new THREE.MeshStandardMaterial({ color: 0xa9c2d6, transparent: true, opacity: 0.18, roughness: 0.05, metalness: 0.3, depthWrite: false }), WG, false);
+  };
+  // k = 0: half open (zoals overdag), k = 1: helemaal dicht
+  out.setBlinds = (k) => {
+    for (const b of out.blinds || []) {
+      const top = b.top * (1 - k) + 0.02 * k, bot = b.bot * (1 - k) + 0.02 * k, bh = b.h - top - bot, cy = b.y0 + bot + bh / 2;
+      b.pane.scale.y = bh / b.bh0; b.pane.position.y = cy; b.t.repeat.y = bh / 0.5;
+      b.rt.position.y = cy + bh / 2; b.rb.position.y = cy - bh / 2;
+    }
   };
   const WK = WIN.filter((w) => w.room === 'woonkamer');
   blind(1.43, 1.6, 1.55, -0.125, 1.13, -1, WK[0]); blind(3.17, 1.6, 1.55, -0.125, 0.96, -1, WK[1]); blind(BX, 1.55, 1.4, D + 0.135, 1.5, 1, WK[2]);
