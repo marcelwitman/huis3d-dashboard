@@ -57,7 +57,7 @@ export class WeatherFX {
     this.drops = new Float32Array(this.N * 3); this.speed = new Float32Array(this.N);
     for (let i = 0; i < this.N; i++) this._spawn(i, true);
     this.rainPos = new Float32Array(this.N * 6);
-    this.rainMat = ribbonMat(0xbcd6ff); this.rainR = new Ribbons(this.N, 0.028, this.rainMat);
+    this.rainMat = ribbonMat(0xbcd6ff); this.rainR = new Ribbons(this.N, 0.022, this.rainMat);
     this.rain = this.rainR.mesh; this.rain.visible = false; world.add(this.rain);
 
     // windvlagen: lange dunne strepen
@@ -124,7 +124,7 @@ export class WeatherFX {
       const n = Math.floor(this.N * Math.min(1, prec) * (hail ? 0.6 : 1)), vy = snow ? 2.2 : hail ? 20 : 15, drift = (snow ? 1.6 : 4) * c.wind * gust;
       const len = snow ? 0.08 : hail ? 0.14 : 0.45, P = this.rainPos, d = this.drops;
       this.rainMat.color.set(snow || hail ? 0xffffff : night ? 0x8fa4c8 : 0xbcd6ff);
-      this.rainMat.opacity = (snow ? 0.9 : hail ? 0.95 : 0.55) * Math.min(1, prec * 1.5);
+      this.rainMat.opacity = (snow ? 0.85 : hail ? 0.9 : 0.4) * Math.min(1, prec * 1.5);
       for (let i = 0; i < this.N; i++) {
         if (i >= n) { P.fill(0, i * 6, i * 6 + 6); continue; }
         const sp = this.speed[i];
