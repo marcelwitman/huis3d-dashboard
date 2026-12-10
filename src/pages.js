@@ -39,7 +39,7 @@ const P = {
   tree: 'M12 3l6 8h-3l4 6H5l4-6H6z M12 17v4', power: 'M12 3v9 M6.3 7a8 8 0 1 0 11.4 0',
   string: 'M2 6c5 5 15 5 20 0 M6 9v2 M12 10.5v2 M18 9v2 M5.2 11h1.6v3H5.2z M11.2 12.5h1.6v3h-1.6z M17.2 11h1.6v3h-1.6z',
   plane: 'M21 15.5l-8-5V4.5a1.5 1.5 0 0 0-3 0v6l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-4.5l8 2.5z',
-  moon: 'M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z', water: 'M7 14a5 5 0 0 0 10 0c0-3-5-9-5-9s-5 6-5 9z',
+  fin: 'M2 17c3 2 7 2 10 0s7-2 10 0 M5 15c1-5 4-9 9-10-1 3-1 6 1 9', moon: 'M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z', water: 'M7 14a5 5 0 0 0 10 0c0-3-5-9-5-9s-5 6-5 9z',
 };
 export function ico(name) {
   const p = P[name] || P.sun;
@@ -586,6 +586,33 @@ export function extremes(pts) {
 export const fcPts = (st) => ((st?.attributes?.Forecast || st?.attributes?.forecast || [])).map((p) => [Date.parse(p.Time ?? p.time ?? p.datetime), Number(p.Value ?? p.value)]).filter((p) => !isNaN(p[0]) && !isNaN(p[1])).sort((a, b) => a[0] - b[0]);
 const ytEmbed = (id, full) => `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&mute=1&controls=${full ? 1 : 0}&playsinline=1&rel=0&modestbranding=1&loop=1&playlist=${encodeURIComponent(id)}`;
 
+// Zeezoogdieren uit de waarneming.nl-sensor (ha-waarneming): alleen zeesoorten, nieuwste eerst.
+const MAM_KINDS = [
+  ['dolfijn', /^(Tursiops|Lagenorhynchus|Leucopleurus|Delphinus|Stenella|Grampus|Globicephala|Orcinus|Pseudorca)\b/i, /dolfijn|tuimelaar|griend|orka|zwaardwalvis/i],
+  ['walvis', /^(Megaptera|Balaenoptera|Physeter|Hyperoodon|Mesoplodon|Ziphius|Eubalaena|Delphinapterus|Monodon)\b/i, /walvis|bultrug|vinvis|potvis|butskop/i],
+  ['bruinvis', /^Phocoena\b/i, /bruinvis/i],
+  ['zeehond', /^(Phoca|Halichoerus|Pusa|Cystophora|Erignathus|Odobenus)\b/i, /zeehond|walrus/i],
+];
+export function seaMammals(st) {
+  const rows = st?.attributes?.sightings;
+  if (!Array.isArray(rows)) return [];
+  return rows.map((r) => {
+    const k = MAM_KINDS.find(([, sci, nl]) => sci.test(r.scientific || '') || nl.test(r.species || ''));
+    const t = typeof r.ts === 'number' ? (r.ts < 1e12 ? r.ts * 1000 : r.ts) : Date.parse(r.observed_at || r.ts || '');
+    return k ? { ...r, kind: k[0], t: isNaN(t) ? null : t } : null;
+  }).filter(Boolean).sort((a, b) => (b.t || 0) - (a.t || 0));
+}
+const MAM_LABEL = { dolfijn: 'Dolfijnen', walvis: 'Walvissen', bruinvis: 'Bruinvissen', zeehond: 'Zeehonden' };
+function ago(t, now) {
+  if (!t) return '';
+  const m = Math.round((now - t) / 6e4);
+  if (m < 60) return `${Math.max(1, m)} min geleden`;
+  if (m < 12 * 60) return `${Math.round(m / 60)} uur geleden`;
+  const d = new Date(t), today = new Date(now); today.setHours(0, 0, 0, 0);
+  const day = +d >= +today ? 'vandaag' : +d >= +today - 864e5 ? 'gisteren' : d.toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
+  return `${day} ${hm(t)}`;
+}
+
 class SeaPage extends Page {
   render() {
     const c = this.cfg, cams = c.webcams || [];
@@ -594,6 +621,7 @@ class SeaPage extends Page {
       <div class="grid g4">
         ${this.panel('s3 stide', `${ico('wave')} Eb en vloed`, '<div class="tsum"></div><div class="ch" data-ch="tide"></div><div class="lg"><i style="background:#4fa3ff"></i>Verwacht, incl. wind <i style="background:#b0b8c4"></i>Astronomisch getij <i style="background:#e53935"></i>Nu</div>')}
         ${this.panel('s1 swind', 'Wind op het strand', '<div class="compass vert"></div>')}
+        ${c.sightings ? this.panel('s4 smam', `${ico('fin')} Gespot voor de kust`, '<div class="mam"></div>', '<span class="matt">bron: waarneming.nl</span>') : ''}
         ${groups.map((G) => `<div class="gh s4">${esc(G.name)}</div>` + G.items.map((i) => this.panel('s2 cam', `${ico('camera')} ${esc(cams[i].name || 'Webcam')}`, `<div class="cbox" data-i="${i}"></div>`, `<button class="fs" data-i="${i}" title="Groot bekijken"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>`)).join('')).join('') || this.panel('s4', 'Webcams', '<div class="empty">Nog geen webcams ingesteld. Zet ze onder <code>webcams</code> in de configuratie.</div>')}
       </div>`;
     this.el.querySelectorAll('.cbox').forEach((b) => {
@@ -607,6 +635,7 @@ class SeaPage extends Page {
     this.el.querySelectorAll('.fs').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); this.big(cams[+b.dataset.i]); }));
     this.onClickMore('.swind', c.wind_type || c.wind_speed);
     this.onClickMore('.tsum', c.tide_now);
+    this._mk = null;
     this.watchSize();
     this.load();
   }
@@ -632,6 +661,21 @@ class SeaPage extends Page {
       if (img && cam.entity) { const pic = this.st(cam.entity)?.attributes.entity_picture; if (pic && img.dataset.p !== pic) { img.dataset.p = pic; img.src = pic; } }
     });
     this.summary();
+    this.mammals();
+  }
+  mammals() {
+    const box = this.el.querySelector('.mam'); if (!box) return;
+    const st = this.st(this.cfg.sightings), key = st ? st.last_updated + st.state : 'x', now = +this.now();
+    const mk = key + '|' + Math.floor(now / 6e4); if (this._mk === mk) return; this._mk = mk;
+    if (!st) { box.innerHTML = `<div class="empty">Sensor <code>${esc(this.cfg.sightings)}</code> niet gevonden. Installeer de waarneming.nl-integratie (ha-waarneming) met soortgroep zoogdieren.</div>`; return; }
+    if (st.state === 'unavailable') { box.innerHTML = '<div class="empty">waarneming.nl is nu niet bereikbaar.</div>'; return; }
+    const rows = seaMammals(st), days = st.attributes.days, km = st.attributes.radius_km;
+    const span = `${days ? `afgelopen ${days === 1 ? '24 uur' : days + ' dagen'}` : 'recent'}${km ? ` · binnen ${nf(km, 0)} km` : ''}`;
+    if (!rows.length) { box.innerHTML = `<div class="mnone">${ico('fin')}<span>Niets gespot ${esc(span)}. Blijf kijken!</span></div>`; return; }
+    const cnt = {}; rows.forEach((r) => { cnt[r.kind] = (cnt[r.kind] || 0) + (Number(r.count) || 1); });
+    const order = ['dolfijn', 'walvis', 'bruinvis', 'zeehond'];
+    box.innerHTML = `<div class="chips mchips">${order.filter((k) => cnt[k]).map((k) => `<div class="${k === 'dolfijn' || k === 'walvis' ? 'hot' : ''}"><span>${MAM_LABEL[k]}</span><b>${cnt[k]}</b></div>`).join('')}<div class="mspan"><span>Periode</span><b><small>${esc(span)}</small></b></div></div>
+      <div class="mlist">${rows.map((r) => `<a class="mrow ${r.kind}" ${r.url ? `href="${esc(r.url)}" target="_blank" rel="noopener"` : ''}><i></i><span class="mn"><b>${esc(r.species)}${Number(r.count) > 1 ? ` <small>× ${esc(r.count)}</small>` : ''}</b><small>${esc(r.place || '')}${r.distance_km != null ? ` · ${nf(r.distance_km, 1)} km` : ''}</small></span><span class="mt">${esc(ago(r.t, now))}</span></a>`).join('')}</div>`;
   }
   _tide() {
     const c = this.cfg, now = +this.now();
@@ -1063,6 +1107,14 @@ export const PAGE_STYLE = `
 .chips { display:flex; gap:8px; flex-wrap:wrap; } .chips div { display:flex; flex-direction:column; padding:7px 12px; border-radius:12px; background: rgba(255,255,255,.07); }
 .chips span { font-size:11px; opacity:.6; } .chips b { font-size:16px; font-weight:600; font-variant-numeric: tabular-nums; } .chips small { font-size:11px; opacity:.65; font-weight:400; }
 .seat { cursor:pointer; }
+.matt { font-size:11px; opacity:.5; font-weight:400; margin-left:auto; text-transform:none; letter-spacing:0; }
+.mchips { margin-bottom:10px; } .mchips .hot { background: rgba(255,200,87,.16); } .mchips .hot b { color:#ffc857; } .mspan { margin-left:auto; }
+.mlist { display:grid; grid-template-columns: repeat(auto-fill, minmax(260px,1fr)); gap:6px; max-height:236px; overflow-y:auto; }
+.mrow { display:flex; align-items:center; gap:10px; padding:8px 12px; border-radius:12px; background: rgba(255,255,255,.05); color:inherit; text-decoration:none; min-width:0; }
+.mrow i { flex:none; width:8px; height:8px; border-radius:50%; background:#6fb2ff; } .mrow.dolfijn i, .mrow.walvis i { background:#ffc857; box-shadow:0 0 8px #ffc857; } .mrow.zeehond i { background:#b0b8c4; }
+.mrow .mn { display:flex; flex-direction:column; min-width:0; flex:1; } .mrow .mn b { font-size:14px; font-weight:600; } .mrow .mn b small { font-weight:400; opacity:.7; }
+.mrow .mn > small { font-size:11.5px; opacity:.6; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .mrow .mt { font-size:11.5px; opacity:.6; white-space:nowrap; }
+.mnone { display:flex; align-items:center; gap:10px; font-size:13px; opacity:.6; padding:10px 4px; } .mnone svg { width:22px; height:22px; flex:none; }
 .gh { font-size:13px; letter-spacing:.12em; text-transform:uppercase; opacity:.7; margin:6px 2px -4px; font-weight:600; }
 .cbox { background-size:cover; background-position:center; }
 .fs { all:unset; cursor:pointer; width:26px; height:26px; display:grid; place-items:center; border-radius:8px; opacity:.75; } .fs:hover { background: rgba(255,255,255,.1); opacity:1; } .fs svg { width:16px; height:16px; }

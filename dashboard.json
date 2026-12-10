@@ -216,6 +216,7 @@
       "high_water": "sensor.ijmuiden_buitenhaven_verwacht_hoogwater",
       "low_water": "sensor.ijmuiden_buitenhaven_verwacht_laagwater",
       "sea_temperature": "sensor.ijmuiden_buitenhaven_temperatuur",
+      "sightings": "sensor.zeezoogdieren",
       "webcams": [
         {
           "name": "Golfzang, boulevard",
