@@ -8,7 +8,7 @@ function softTex() {
   const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
   gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.5, 'rgba(255,255,255,.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.premultiplyAlpha = true; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return t;
 }
 
 export class WeatherFX {
@@ -18,7 +18,7 @@ export class WeatherFX {
     this.s = { rain: 0, snow: 0, hail: 0, fog: 0, wind: 0, windDir: 250, clouds: 0, lightning: 0 };
     this.cur = { rain: 0, snow: 0, hail: 0, fog: 0, wind: 0, clouds: 0 };
     this.trees.forEach((t) => { t.bx = t.crown.position.x; t.bz = t.crown.position.z; t.ph = Math.random() * 6; });
-    const pad = 1.2; this.box = { x0: B.x0 - pad, x1: B.x1 + pad, z0: B.z0 - pad, z1: B.z1 + pad, y0: -0.1, y1: 14 };
+    const pad = 1.2; this.box = { x0: B.x0 - pad, x1: B.x1 + pad, z0: B.z0 - pad, z1: B.z1 + pad, y0: -0.1, y1: 9.2 };
 
     // regen / sneeuw: korte lijntjes
     this.N = 1400;
@@ -41,14 +41,14 @@ export class WeatherFX {
     const tex = softTex();
     this.puffs = [];
     for (let i = 0; i < 16; i++) {
-      const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: 0xdfe5ec, transparent: true, opacity: 0, depthWrite: false, fog: false }));
+      const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: 0xdfe5ec, transparent: true, premultipliedAlpha: true, opacity: 0, depthWrite: false, fog: false }));
       m.userData = { kind: 'fog', x: rnd(this.box.x0, this.box.x1), z: rnd(this.box.z0, this.box.z1), y: rnd(0.3, 2.6), s: rnd(6, 10), sp: rnd(0.15, 0.4) };
       m.visible = false; world.add(m); this.puffs.push(m);
     }
     for (let i = 0; i < 9; i++) {
-      const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: 0xc9d0da, transparent: true, opacity: 0, depthWrite: false, fog: false }));
-      m.userData = { kind: 'cloud', x: rnd(this.box.x0 - 3, this.box.x1 + 3), z: rnd(this.box.z0 - 3, this.box.z1 + 3), y: rnd(10, 12.5), s: rnd(7, 11), sp: rnd(0.3, 0.6) };
-      m.visible = false; world.add(m); this.puffs.push(m);
+      const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: 0xc9d0da, transparent: true, premultipliedAlpha: true, opacity: 0, depthWrite: false, fog: false }));
+      m.userData = { kind: 'cloud', x: rnd(this.box.x0 - 3, this.box.x1 + 3), z: rnd(this.box.z0 - 3, this.box.z1 + 3), y: rnd(10.5, 12.5), s: rnd(7, 11), sp: rnd(0.3, 0.6) };
+      m.renderOrder = 5; m.visible = false; world.add(m); this.puffs.push(m);
     }
     this.fogObj = new THREE.FogExp2(0x9aa3ad, 0);
 
@@ -73,7 +73,7 @@ export class WeatherFX {
   }
   _spawn(i, anyY) {
     const b = this.box, d = this.drops;
-    d[i * 3] = rnd(b.x0, b.x1); d[i * 3 + 1] = anyY ? rnd(b.y0, b.y1) : b.y1 + rnd(0, 2); d[i * 3 + 2] = rnd(b.z0, b.z1);
+    d[i * 3] = rnd(b.x0, b.x1); d[i * 3 + 1] = anyY ? rnd(b.y0, b.y1) : b.y1 + rnd(0, 0.6); d[i * 3 + 2] = rnd(b.z0, b.z1);
     this.speed[i] = rnd(0.85, 1.15);
   }
   set(s) { Object.assign(this.s, s); }
