@@ -303,12 +303,12 @@ export function buildHouse() {
   const chimney = new THREE.Group(); G.add(chimney);
   { const blk = M(0x1c1d20, { roughness: 0.45, metalness: 0.45 }), cx = 2.53, cz = 0.4, y0 = 6.28;
     const cyl = (rt, rb, h, y, m = blk) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, 20), m); o.position.set(cx, y, cz); o.castShadow = true; chimney.add(o); return o; };
-    cyl(0.095, 0.095, 1.55, y0 + 0.75); // pijp
-    cyl(0.1, 0.24, 0.5, y0 + 0.05); // uitlopende voet
-    cyl(0.135, 0.135, 0.06, y0 + 0.5); // kraag
-    cyl(0.105, 0.105, 0.08, y0 + 1.56); // bovenrand
-    for (const a of [0, 2.1, 4.2]) { const st = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.1, 4), blk); st.position.set(cx + Math.cos(a) * 0.09, y0 + 1.65, cz + Math.sin(a) * 0.09); chimney.add(st); }
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.1, 20), blk); cap.position.set(cx, y0 + 1.74, cz); cap.castShadow = true; chimney.add(cap);
+    cyl(0.095, 0.095, 0.75, y0 + 0.175); // pijp, tot ongeveer nokhoogte
+    cyl(0.1, 0.22, 0.4, y0); // uitlopende voet
+    cyl(0.135, 0.135, 0.05, y0 + 0.3); // kraag
+    cyl(0.105, 0.105, 0.07, y0 + 0.53); // bovenrand
+    for (const a of [0, 2.1, 4.2]) { const st = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.1, 4), blk); st.position.set(cx + Math.cos(a) * 0.09, y0 + 0.61, cz + Math.sin(a) * 0.09); chimney.add(st); }
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.1, 20), blk); cap.position.set(cx, y0 + 0.7, cz); cap.castShadow = true; chimney.add(cap);
     box(0.75, 0.02, 0.62, (cx - 1.295) / Math.cos(ang) - 0.02, 0.08, cz - D / 2, M(0x7d8287, { roughness: 0.6, metalness: 0.3 }), ls, false); // loodslab
   }
   const dk1 = box(1.3, 1.35, 1.47, 0.85, 3.95, 2.4, mat.render, G), dk2 = box(1.5, 0.12, 1.7, 0.8, 4.68, 2.4, M(0x2c2f34), G); // dakkapel
