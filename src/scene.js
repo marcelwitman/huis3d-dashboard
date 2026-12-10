@@ -113,8 +113,9 @@ export class HouseScene {
   }
   // sun/moon: { az, alt } (graden), moon.phase 0..1
   setSky(sun, moon) {
+    this._lastSky = [sun, moon];
     if (!this.sunSprite) return;
-    const sv = !!sun && sun.alt > -1;
+    const w = this.wx || {}, sv = !!sun && sun.alt > -1 && (w.clouds || 0) < 0.6 && (w.fog || 0) < 0.4 && Math.max(w.rain || 0, w.snow || 0, w.hail || 0) < 0.2;
     this.sunSprite.visible = sv; if (sv) this.sunSprite.position.copy(this._skyPos(sun.az, sun.alt));
     const mv = !!moon && moon.alt > 0 && (this.night || (sun && sun.alt < 12));
     this.moonSprite.visible = this.moonGlow.visible = mv;
@@ -193,7 +194,7 @@ export class HouseScene {
     this._applyLights();
   }
   // weer: { rain, snow, fog, wind (0..1), windDir (graden), clouds (0..1) }
-  setWeather(w) { this.wx = { ...this.wx, ...w }; this.fx?.set(w); this._applyWx(); }
+  setWeather(w) { this.wx = { ...this.wx, ...w }; this.fx?.set(w); this._applyWx(); if (this._lastSky) this.setSky(...this._lastSky); }
   _applyWx() {
     if (this.night) return;
     const w = this.wx || {}, dim = (1 - 0.65 * (w.clouds || 0)) * (1 - 0.4 * (w.fog || 0)) * (1 - 0.25 * Math.max(w.rain || 0, w.snow || 0));

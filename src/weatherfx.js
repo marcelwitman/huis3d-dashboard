@@ -147,7 +147,7 @@ export class WeatherFX {
       m.material.opacity = (cloud ? 0.5 : 0.28) * a;
       m.material.color.set(night ? (cloud ? 0x3a4150 : 0x4a5260) : cloud ? (c.rain > 0.2 ? 0x9aa2ad : 0xe2e7ee) : 0xdfe5ec);
     }
-    if (c.fog > 0.02) { this.fogObj.color.set(night ? 0x1b2028 : 0x8e97a2); this.fogObj.density = 0.024 * c.fog; this.scene.fog = this.fogObj; }
+    if (c.fog > 0.02) { this.fogObj.color.set(night ? 0x1b2028 : 0x7d8691); this.fogObj.density = 0.018 * c.fog; this.scene.fog = this.fogObj; }
     else if (this.scene.fog) this.scene.fog = null;
   }
 }
