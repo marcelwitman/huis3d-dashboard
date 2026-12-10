@@ -4,12 +4,44 @@ import * as THREE from 'three';
 const rnd = (a, b) => a + Math.random() * (b - a);
 
 function softTex() {
-  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
-  const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.5, 'rgba(255,255,255,.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return t;
+  // zachte witte vlek als DataTexture (geen canvas: iOS gaf daar gekleurde spikkels)
+  const S = 64, d = new Uint8Array(S * S * 4);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const r = Math.hypot(x - S / 2 + 0.5, y - S / 2 + 0.5) / (S / 2), a = r >= 1 ? 0 : Math.pow(1 - r, 1.6);
+    const o = (y * S + x) * 4; d[o] = d[o + 1] = d[o + 2] = 255; d[o + 3] = Math.round(a * 255);
+  }
+  const t = new THREE.DataTexture(d, S, S, THREE.RGBAFormat); t.magFilter = t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true; return t;
 }
+
+// Dunne kruisvormige strookjes i.p.v. GL-lijnen: iPad/iOS tekent dunne lijnen als gekleurde spikkels.
+class Ribbons {
+  constructor(n, width, mat) {
+    this.n = n; this.w = width / 2;
+    const g = new THREE.BufferGeometry(); this.pos = new Float32Array(n * 8 * 3);
+    const idx = new (n * 8 > 65535 ? Uint32Array : Uint16Array)(n * 12);
+    for (let i = 0; i < n; i++) for (let q = 0; q < 2; q++) { const v = i * 8 + q * 4, o = i * 12 + q * 6; idx.set([v, v + 1, v + 2, v + 2, v + 1, v + 3], o); }
+    g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); g.setIndex(new THREE.BufferAttribute(idx, 1));
+    this.mesh = new THREE.Mesh(g, mat); this.mesh.frustumCulled = false;
+  }
+  // seg: Float32Array met per segment [ax,ay,az,bx,by,bz]
+  update(seg, count = this.n) {
+    const P = this.pos, w = this.w;
+    for (let i = 0; i < this.n; i++) {
+      const o = i * 24;
+      if (i >= count) { P.fill(0, o, o + 24); continue; }
+      const ax = seg[i * 6], ay = seg[i * 6 + 1], az = seg[i * 6 + 2], bx = seg[i * 6 + 3], by = seg[i * 6 + 4], bz = seg[i * 6 + 5];
+      const dx = bx - ax, dy = by - ay, dz = bz - az;
+      let ux = -dz, uy = 0, uz = dx, l = Math.hypot(ux, uz); if (l < 1e-6) { ux = 1; uz = 0; l = 1; } ux *= w / l; uz *= w / l;
+      let vx = dy * uz - dz * uy, vy = dz * ux - dx * uz, vz = dx * uy - dy * ux; l = Math.hypot(vx, vy, vz) || 1; vx *= w / l; vy *= w / l; vz *= w / l;
+      P[o] = ax + ux; P[o + 1] = ay + uy; P[o + 2] = az + uz; P[o + 3] = ax - ux; P[o + 4] = ay - uy; P[o + 5] = az - uz;
+      P[o + 6] = bx + ux; P[o + 7] = by + uy; P[o + 8] = bz + uz; P[o + 9] = bx - ux; P[o + 10] = by - uy; P[o + 11] = bz - uz;
+      P[o + 12] = ax + vx; P[o + 13] = ay + vy; P[o + 14] = az + vz; P[o + 15] = ax - vx; P[o + 16] = ay - vy; P[o + 17] = az - vz;
+      P[o + 18] = bx + vx; P[o + 19] = by + vy; P[o + 20] = bz + vz; P[o + 21] = bx - vx; P[o + 22] = by - vy; P[o + 23] = bz - vz;
+    }
+    this.mesh.geometry.attributes.position.needsUpdate = true;
+  }
+}
+const ribbonMat = (color, extra = {}) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, depthWrite: false, fog: false, side: THREE.DoubleSide, ...extra });
 
 export class WeatherFX {
   // world = de geschaalde groep van de maquette, B = BOUNDS (in maquette-eenheden)
@@ -24,17 +56,15 @@ export class WeatherFX {
     this.N = 1400;
     this.drops = new Float32Array(this.N * 3); this.speed = new Float32Array(this.N);
     for (let i = 0; i < this.N; i++) this._spawn(i, true);
-    const rg = new THREE.BufferGeometry(); this.rainPos = new Float32Array(this.N * 6);
-    rg.setAttribute('position', new THREE.BufferAttribute(this.rainPos, 3));
-    this.rainMat = new THREE.LineBasicMaterial({ color: 0xbcd6ff, transparent: true, opacity: 0, depthWrite: false, fog: false });
-    this.rain = new THREE.LineSegments(rg, this.rainMat); this.rain.frustumCulled = false; this.rain.visible = false; world.add(this.rain);
+    this.rainPos = new Float32Array(this.N * 6);
+    this.rainMat = ribbonMat(0xbcd6ff); this.rainR = new Ribbons(this.N, 0.028, this.rainMat);
+    this.rain = this.rainR.mesh; this.rain.visible = false; world.add(this.rain);
 
     // windvlagen: lange dunne strepen
     this.M = 46; this.streak = [];
-    const sg = new THREE.BufferGeometry(); this.strPos = new Float32Array(this.M * 6);
-    sg.setAttribute('position', new THREE.BufferAttribute(this.strPos, 3));
-    this.strMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, fog: false });
-    this.streaks = new THREE.LineSegments(sg, this.strMat); this.streaks.frustumCulled = false; this.streaks.visible = false; world.add(this.streaks);
+    this.strPos = new Float32Array(this.M * 6);
+    this.strMat = ribbonMat(0xffffff); this.strR = new Ribbons(this.M, 0.022, this.strMat);
+    this.streaks = this.strR.mesh; this.streaks.visible = false; world.add(this.streaks);
     for (let i = 0; i < this.M; i++) this.streak.push({ u: rnd(-1, 1), v: rnd(-1, 1), y: rnd(0.6, 9), len: rnd(1.2, 3.2), sp: rnd(0.7, 1.3) });
 
     // mist- en wolkenflarden
@@ -54,8 +84,8 @@ export class WeatherFX {
 
     // onweer: lichtflits + bliksemschicht
     this.flash = new THREE.PointLight(0xd8e4ff, 0, 120, 1.2); this.flash.position.set(0, 16, 0); world.add(this.flash);
-    this.boltMat = new THREE.LineBasicMaterial({ color: 0xf2f6ff, transparent: true, opacity: 0, depthWrite: false, fog: false, toneMapped: false });
-    this.bolt = new THREE.Line(new THREE.BufferGeometry(), this.boltMat); this.bolt.visible = false; this.bolt.frustumCulled = false; world.add(this.bolt);
+    this.boltMat = ribbonMat(0xf2f6ff, { toneMapped: false }); this.boltR = new Ribbons(16, 0.07, this.boltMat); this.boltSeg = new Float32Array(16 * 6);
+    this.bolt = this.boltR.mesh; this.bolt.visible = false; world.add(this.bolt);
     this.nextFlash = 0; this.flashT = -1e9;
 
     // sterren
@@ -68,7 +98,9 @@ export class WeatherFX {
   _strike(t) {
     const b = this.box, x = rnd(b.x0 - 4, b.x1 + 4), z = rnd(b.z0 - 4, b.z0 + 2), pts = []; let px = x, pz = z;
     for (let y = 15; y > 6; y -= rnd(0.6, 1.3)) { pts.push(px, y, pz); px += rnd(-0.6, 0.6); pz += rnd(-0.4, 0.4); }
-    this.bolt.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pts), 3));
+    const n = Math.min(16, pts.length / 3 - 1);
+    for (let i = 0; i < n; i++) this.boltSeg.set(pts.slice(i * 3, i * 3 + 6), i * 6);
+    this.boltR.update(this.boltSeg, n);
     this.flash.position.set(x, 13, z); this.flashT = t;
   }
   _spawn(i, anyY) {
@@ -103,7 +135,7 @@ export class WeatherFX {
         P[i * 6] = x; P[i * 6 + 1] = y; P[i * 6 + 2] = z;
         P[i * 6 + 3] = x - drift * wx * f * 1.5; P[i * 6 + 4] = y + (snow ? len : len); P[i * 6 + 5] = z - drift * wz * f * 1.5;
       }
-      this.rain.geometry.attributes.position.needsUpdate = true;
+      this.rainR.update(this.rainPos, n);
     }
 
     // onweer
@@ -127,7 +159,7 @@ export class WeatherFX {
         P[i * 6] = ax; P[i * 6 + 1] = yy; P[i * 6 + 2] = az;
         P[i * 6 + 3] = ax - wx * q.len; P[i * 6 + 4] = yy; P[i * 6 + 5] = az - wz * q.len;
       }
-      this.streaks.geometry.attributes.position.needsUpdate = true;
+      this.strR.update(this.strPos);
     }
     // bomen zwiepen mee
     const amp = 0.04 + 0.32 * c.wind;
