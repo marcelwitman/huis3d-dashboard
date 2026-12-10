@@ -4,6 +4,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { buildHouse, BOUNDS, ROOMS } from './house.js';
+import { WeatherFX } from './weatherfx.js';
 
 function rnd(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
 function grassTex() {
@@ -57,6 +58,8 @@ export class HouseScene {
 
     this._buildWorld();
     this._buildSky();
+    try { this.fx = new WeatherFX(this.scene, this.world, BOUNDS, this.house.trees); } catch (e) { this.fx = null; }
+    this.wx = { clouds: 0, rain: 0, fog: 0 };
     this._buildFlows();
     this.setNight(false);
     this.setView('house', true);
@@ -186,7 +189,17 @@ export class HouseScene {
     this.sun.intensity = night ? 0.3 : 2.4; this.sun.color.set(night ? 0x8aa0ff : 0xfff0d8);
     this.renderer.toneMappingExposure = night ? 1.3 : 1.05;
     this.scene.environmentIntensity = night ? 0.1 : 0.45;
+    this._applyWx();
     this._applyLights();
+  }
+  // weer: { rain, snow, fog, wind (0..1), windDir (graden), clouds (0..1) }
+  setWeather(w) { this.wx = { ...this.wx, ...w }; this.fx?.set(w); this._applyWx(); }
+  _applyWx() {
+    if (this.night) return;
+    const w = this.wx || {}, dim = (1 - 0.65 * (w.clouds || 0)) * (1 - 0.4 * (w.fog || 0)) * (1 - 0.25 * Math.max(w.rain || 0, w.snow || 0));
+    this.sun.intensity = 2.4 * dim * (w.sunny ? 1.15 : 1);
+    this.hemi.intensity = 1.1 * (1 - 0.15 * (w.clouds || 0)); this.hemi.color.set((w.clouds || 0) > 0.5 ? 0xc9d0da : 0xdfe8ff);
+    if (this.sunSprite) this.sunSprite.material.opacity = 1 - 0.85 * (w.clouds || 0);
   }
 
   // Zon op de echte plek zetten (azimut vanaf noord, hoogte in graden)
@@ -290,6 +303,7 @@ export class HouseScene {
     this.house.mat.panel.emissiveIntensity = this.solarLevel * (this.view === 'solar' ? 0.9 * pulse : 0.25);
     const dt = this._lt ? Math.min(0.1, (t - this._lt) / 1000) : 0; this._lt = t;
     for (const f of Object.values(this.flows || {})) if (f.g.visible) f.tex.offset.x -= f.speed * dt;
+    this.fx?.tick(t, dt, this.night);
     this.controls.update();
     this._fadeTrees();
     this.renderer.render(this.scene, this.camera);

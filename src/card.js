@@ -1,5 +1,6 @@
 // <huis3d-card>: Home Assistant custom card met ons huis in 3D en info-kaartjes eromheen.
 import { HouseScene } from './scene.js';
+import { wxFromHA } from './weatherfx.js';
 import { sunPos, moonPos, clearSkyPower, daySeries, energy } from './solar.js';
 import { thermoHTML, bindThermo, updThermo, climateHTML, bindClimate, updClimate, chipHTML, chipVisible, si } from './thermo.js';
 import { logFlights, slantKm, planeName, flightLog, logSlant, fcPts, extremes, moonPhase, moonName, moonSvg } from './pages.js';
@@ -562,6 +563,19 @@ class Huis3dCard extends HTMLElement {
       root.querySelector('.card.ftide').addEventListener('click', () => this._goPage(spi));
     }
     root.querySelectorAll('.card.people .pp').forEach((b) => b.addEventListener('click', () => this._moreInfo(b.dataset.e)));
+    // tik op het weericoon: demo van de weereffecten (elke tik het volgende, na 20 s terug naar live)
+    root.querySelectorAll('.card.wsum .wsi').forEach((ic) => ic.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const L = [['rainy', 'Regen'], ['pouring', 'Stortbui met wind'], ['lightning-rainy', 'Onweer'], ['hail', 'Hagel'], ['snowy', 'Sneeuw'], ['fog', 'Mist'], ['windy', 'Harde wind'], ['cloudy', 'Bewolkt'], ['sunny', 'Zon']];
+      const i = this._wxDemo && this._wxDemo.until > Date.now() ? this._wxDemo.i + 1 : 0;
+      clearTimeout(this._wxDemoT);
+      if (i >= L.length) { this._wxDemo = null; this._toast?.('Weer: live'); this._update(); return; }
+      this._wxDemo = { i, state: L[i][0], until: Date.now() + 20000 };
+      this._wxDemoT = setTimeout(() => { this._wxDemo = null; this._update(); }, 20100);
+      let tag = ic.closest('.wsum').querySelector('.wxdemo'); if (!tag) { ic.closest('.wsum').insertAdjacentHTML('beforeend', '<div class="wxdemo"></div>'); tag = ic.closest('.wsum').querySelector('.wxdemo'); }
+      tag.textContent = 'Demo: ' + L[i][1]; tag.classList.add('on'); clearTimeout(this._tagT); this._tagT = setTimeout(() => tag.classList.remove('on'), 20000);
+      this._update();
+    }));
     root.querySelectorAll('.card.wsum').forEach((el) => {
       const go = () => { const i = this._config.pages.findIndex((p) => p.type === 'weather'); if (i >= 0) this._goPage(i); else this._moreInfo(this._wxCfg().weather); };
       el.addEventListener('click', go); el.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
@@ -751,6 +765,12 @@ class Huis3dCard extends HTMLElement {
     const sp = sun?.attributes.elevation != null ? { alt: sun.attributes.elevation, az: sun.attributes.azimuth } : sunPos(this._now(), so.lat, so.lon);
     this._scene?.setSunPosition(sp.az, sp.alt);
     this._scene?.setSky(sp, moonPos(this._now(), so.lat, so.lon));
+    if (this._scene && c.weather_fx !== false) {
+      const wst = this._st(this._wxCfg().weather), sea = this._config.pages.find((p) => p.type === 'sea') || {}, kmh = Number(this._st(sea.wind_kmh)?.state);
+      const demo = this._wxDemo && this._wxDemo.until > Date.now() ? this._wxDemo.state : c.weather_demo;
+      const w = demo ? wxFromHA({ state: demo, attributes: { wind_speed: ['windy', 'pouring', 'lightning-rainy'].includes(demo) ? 75 : 10, wind_bearing: 250 } }) : wxFromHA(wst, { windKmh: isNaN(kmh) ? undefined : kmh });
+      const key = JSON.stringify(w); if (key !== this._wxKey) { this._wxKey = key; this._scene.setWeather(w); }
+    }
     this._updFlows();
     // lampen per ruimte
     const lv = {};
@@ -1019,7 +1039,8 @@ nav button.active { color:#fff; background: rgba(255,255,255,.12); box-shadow: 0
 .rotb.on svg { animation: spin360 7s linear infinite; }
 @keyframes spin360 { from { transform: rotateY(0deg); } to { transform: rotateY(360deg); } }
 @media (prefers-reduced-motion: reduce) { .rotb.on svg { animation:none; } }
-.card.wsum { flex-direction:column; align-items:stretch; justify-content:space-between; gap:12px; padding:14px 16px; box-sizing:border-box; }
+.wxdemo { position:absolute; top:10px; left:50%; transform:translateX(-50%); font-size:11px; padding:2px 9px; border-radius:20px; background: rgba(255,200,87,.18); color:#ffd88a; opacity:0; transition: opacity .3s; pointer-events:none; } .wxdemo.on { opacity:1; } .wsi { cursor:pointer; }
+.card.wsum { position:relative; flex-direction:column; align-items:stretch; justify-content:space-between; gap:12px; padding:14px 16px; box-sizing:border-box; }
 .wsh { display:flex; justify-content:space-between; font-size:12.5px; opacity:.6; } .wsgo { font-size:14px; line-height:1; }
 .wsn { display:flex; align-items:center; gap:10px; } .wsi .wx { width:40px; height:40px; display:block; }
 .wst { display:flex; align-items:flex-start; } .wst .v { font-size:32px; font-weight:300; letter-spacing:-.02em; line-height:1; } .wst .u { font-size:16px; font-weight:300; opacity:.6; }
