@@ -7,37 +7,32 @@ import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferG
 function rnd(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
 const tex = (c, srgb = true) => { const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; };
 
-// ---- betontegels 40 x 40: één canvas = 4 x 4 tegels (1,6 m) ----
+// ---- betontegels 30 x 30, donker en groen-zwart uitgeslagen (zoals op de foto): één canvas = 4 x 4 tegels (1,2 m) ----
+const TILE = 0.3;
 function pavingMaps() {
   const N = 512, T = N / 4, r = rnd(5);
   const c = document.createElement('canvas'), b = document.createElement('canvas'); c.width = c.height = b.width = b.height = N;
   const g = c.getContext('2d'), gb = b.getContext('2d');
   gb.fillStyle = '#000'; gb.fillRect(0, 0, N, N);
   for (let ty = 0; ty < 4; ty++) for (let tx = 0; tx < 4; tx++) {
-    const x = tx * T, y = ty * T, v = 74 + r() * 16;
-    g.fillStyle = `rgb(${v | 0},${v + 2 | 0},${v + 5 | 0})`; g.fillRect(x, y, T, T);
-    // lichte verloop over de tegel (verwering) en een paar vlekken
-    const gr = g.createLinearGradient(x, y, x + T, y + T); gr.addColorStop(0, `rgba(255,255,255,${r() * 0.06})`); gr.addColorStop(1, `rgba(0,0,0,${r() * 0.08})`);
-    g.fillStyle = gr; g.fillRect(x, y, T, T);
-    for (let k = 0; k < 3; k++) { g.fillStyle = `rgba(${r() < 0.5 ? '30,32,30' : '120,118,110'},${0.04 + r() * 0.06})`; g.beginPath(); g.ellipse(x + r() * T, y + r() * T, 6 + r() * 26, 4 + r() * 18, r() * 3, 0, 7); g.fill(); }
-    gb.fillStyle = '#c8c8c8'; gb.fillRect(x + 3, y + 3, T - 6, T - 6); gb.fillStyle = '#fff'; gb.fillRect(x + 6, y + 6, T - 12, T - 12); // afgeschuinde rand
+    const x = tx * T, y = ty * T, v = 58 + r() * 22;
+    g.fillStyle = `rgb(${v | 0},${v + 3 | 0},${v + 4 | 0})`; g.fillRect(x, y, T, T);
+    for (let k = 0; k < 5; k++) { // zwarte en groene aanslag in vlekken
+      const gr = g.createRadialGradient(0, 0, 0, 0, 0, 1), dark = r() < 0.6;
+      gr.addColorStop(0, dark ? `rgba(15,18,16,${0.25 + r() * 0.3})` : `rgba(55,75,40,${0.2 + r() * 0.25})`); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.save(); g.translate(x + r() * T, y + r() * T); g.scale(10 + r() * 40, 8 + r() * 34); g.fillStyle = gr; g.beginPath(); g.arc(0, 0, 1, 0, 7); g.fill(); g.restore();
+    }
+    gb.fillStyle = '#bbb'; gb.fillRect(x + 3, y + 3, T - 6, T - 6); gb.fillStyle = '#fff'; gb.fillRect(x + 7, y + 7, T - 14, T - 14);
   }
-  // fijne korrel (grind in het beton)
   const im = g.getImageData(0, 0, N, N), d = im.data;
-  for (let i = 0; i < N * N; i++) { const n = (r() - 0.5) * 22; d[i * 4] += n; d[i * 4 + 1] += n; d[i * 4 + 2] += n; }
+  for (let i = 0; i < N * N; i++) { const n = (r() - 0.5) * 18; d[i * 4] += n; d[i * 4 + 1] += n; d[i * 4 + 2] += n; }
   g.putImageData(im, 0, 0);
-  // voegen: donker zand met hier en daar mos
-  for (let k = 0; k <= 4; k++) {
-    for (const [x, y, w, h] of [[k * T - 2, 0, 4, N], [0, k * T - 2, N, 4]]) { g.fillStyle = '#2c2d2a'; g.fillRect(x, y, w, h); }
-  }
-  for (let k = 0; k < 260; k++) {
+  for (let k = 0; k <= 4; k++) for (const [x, y, w, h] of [[k * T - 3, 0, 6, N], [0, k * T - 3, N, 6]]) { g.fillStyle = '#23261f'; g.fillRect(x, y, w, h); }
+  for (let k = 0; k < 260; k++) { // mos en sprietjes in de voegen
     const along = r() * N, line = Math.round(r() * 4) * T, vert = r() < 0.5, x = vert ? line : along, y = vert ? along : line;
-    g.fillStyle = r() < 0.75 ? `rgba(${70 + r() * 40 | 0},${100 + r() * 40 | 0},${40 + r() * 20 | 0},.85)` : 'rgba(110,100,70,.6)';
-    g.beginPath(); g.ellipse(x, y, vert ? 2 + r() * 2 : 3 + r() * 8, vert ? 3 + r() * 8 : 2 + r() * 2, 0, 0, 7); g.fill();
+    g.fillStyle = r() < 0.7 ? `rgba(${45 + r() * 30 | 0},${62 + r() * 35 | 0},${30 + r() * 15 | 0},.75)` : 'rgba(95,85,60,.5)';
+    g.beginPath(); g.ellipse(x, y, vert ? 2.5 + r() * 2 : 3 + r() * 9, vert ? 3 + r() * 9 : 2.5 + r() * 2, 0, 0, 7); g.fill();
   }
-  // donkere natte plekken en randjes groene aanslag
-  for (let k = 0; k < 10; k++) { const gr = g.createRadialGradient(0, 0, 0, 0, 0, 1); gr.addColorStop(0, 'rgba(40,50,35,.16)'); gr.addColorStop(1, 'rgba(40,50,35,0)');
-    g.save(); g.translate(r() * N, r() * N); g.scale(30 + r() * 60, 20 + r() * 40); g.fillStyle = gr; g.beginPath(); g.arc(0, 0, 1, 0, 7); g.fill(); g.restore(); }
   return { map: tex(c), bump: tex(b, false) };
 }
 let _pave;
@@ -46,7 +41,7 @@ export function pavedArea(x0, z0, x1, z1, parent, X0 = -1.3, Z0 = 0) {
   _pave ||= new THREE.MeshStandardMaterial({ ...(() => { const m = pavingMaps(); return { map: m.map, bumpMap: m.bump }; })(), bumpScale: 1.2, roughness: 0.93, color: 0xffffff });
   const w = x1 - x0, d = z1 - z0, geo = new THREE.PlaneGeometry(w, d); geo.rotateX(-Math.PI / 2); geo.translate((x0 + x1) / 2, 0.05, (z0 + z1) / 2);
   const p = geo.attributes.position, uv = geo.attributes.uv;
-  for (let i = 0; i < p.count; i++) uv.setXY(i, (p.getX(i) - X0) / 1.6, (p.getZ(i) - Z0) / 1.6);
+  for (let i = 0; i < p.count; i++) uv.setXY(i, (p.getX(i) - X0) / (4 * TILE), (p.getZ(i) - Z0) / (4 * TILE));
   const m = new THREE.Mesh(geo, _pave); m.receiveShadow = true; parent.add(m);
   const side = new THREE.Mesh(new THREE.BoxGeometry(w, 0.05, d), new THREE.MeshStandardMaterial({ color: 0x3a3c3e, roughness: 1 })); side.position.set((x0 + x1) / 2, 0.024, (z0 + z1) / 2); side.receiveShadow = true; parent.add(side);
   return m;
@@ -55,13 +50,14 @@ export function pavedArea(x0, z0, x1, z1, parent, X0 = -1.3, Z0 = 0) {
 // ---- witgeschilderde gemetselde tuinmuur: 1 canvas = 1 x 1 m ----
 export function paintedBrickMat() {
   const N = 256, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'), r = rnd(23);
-  g.fillStyle = '#c9c6bd'; g.fillRect(0, 0, N, N); // voegen
+  g.fillStyle = '#b4b1a9'; g.fillRect(0, 0, N, N); // voegen
   const bh = N / 15, bw = N / 4.6;
   for (let row = 0; row < 15; row++) for (let i = -1; i < 6; i++) {
-    const x = i * bw + (row % 2 ? bw / 2 : 0), v = 226 + r() * 14;
+    const x = i * bw + (row % 2 ? bw / 2 : 0), v = 200 + r() * 26;
     g.fillStyle = `rgb(${v | 0},${v - 3 | 0},${v - 9 | 0})`; g.fillRect(x + 1.5, row * bh + 1.5, bw - 3, bh - 3);
   }
-  for (let k = 0; k < 50; k++) { g.fillStyle = `rgba(${r() < 0.6 ? '120,125,100' : '90,90,85'},${0.03 + r() * 0.05})`; g.beginPath(); g.arc(r() * N, r() * N, 3 + r() * 14, 0, 7); g.fill(); } // vuil en algen
+  for (let k = 0; k < 70; k++) { g.fillStyle = `rgba(${r() < 0.6 ? '110,115,95' : '80,80,78'},${0.05 + r() * 0.08})`; g.beginPath(); g.arc(r() * N, r() * N, 3 + r() * 18, 0, 7); g.fill(); } // vuil en algen
+  for (let k = 0; k < 14; k++) { const x = r() * N; g.fillStyle = `rgba(70,72,68,${0.05 + r() * 0.07})`; g.fillRect(x, 0, 2 + r() * 6, N); } // regenstrepen
   const t = tex(c); return t;
 }
 export function gardenWall(len, h, x, z, parent) {
@@ -79,13 +75,24 @@ export function gardenWall(len, h, x, z, parent) {
   w.userData.cap = cap; return w;
 }
 
+// groene verf met algen en zwarte strepen (oude poort en beschoeiing)
+let _algae;
+function algaeTex() {
+  if (_algae) return _algae;
+  const N = 256, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'), r = rnd(61);
+  g.fillStyle = '#c9c9c9'; g.fillRect(0, 0, N, N);
+  for (let k = 0; k < 60; k++) { const gr = g.createRadialGradient(0, 0, 0, 0, 0, 1); gr.addColorStop(0, r() < 0.5 ? 'rgba(40,40,30,.45)' : 'rgba(150,170,90,.35)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.save(); g.translate(r() * N, r() * N); g.scale(8 + r() * 30, 15 + r() * 50); g.fillStyle = gr; g.beginPath(); g.arc(0, 0, 1, 0, 7); g.fill(); g.restore(); }
+  for (let k = 0; k < 40; k++) { g.fillStyle = `rgba(30,30,25,${0.1 + r() * 0.2})`; g.fillRect(r() * N, r() * N, 1 + r() * 2, 20 + r() * 80); }
+  return (_algae = tex(c));
+}
 // ---- houten poort van verticale planken, groen geschilderd, met regels en schoor ----
 export function plankGate(x, z, w, h, parent, color = 0x3d5a37) {
   const G = new THREE.Group(); G.position.set(x, 0, z); parent.add(G);
   const r = rnd(41), n = Math.round(w / 0.125), pw = w / n;
   for (let i = 0; i < n; i++) {
     const c = new THREE.Color(color).offsetHSL(0, (r() - 0.5) * 0.04, (r() - 0.5) * 0.04);
-    const p = new THREE.Mesh(new THREE.BoxGeometry(pw - 0.012, h - r() * 0.02, 0.022), new THREE.MeshStandardMaterial({ color: c, roughness: 0.8 }));
+    const p = new THREE.Mesh(new THREE.BoxGeometry(pw - 0.012, h - r() * 0.02, 0.022), new THREE.MeshStandardMaterial({ color: c, map: algaeTex(), roughness: 0.9 }));
     p.position.set(-w / 2 + pw * (i + 0.5), h / 2 + 0.04, 0); p.castShadow = p.receiveShadow = true; G.add(p);
   }
   const rail = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).offsetHSL(0, 0, -0.04), roughness: 0.8 });
@@ -145,24 +152,52 @@ const PAL = {
   autumn: [0x6b5a2e, 0x9a7a3e, 0x4a4228], ivy: [0x2f4a26, 0x4d6a36, 0x22361c],
 };
 
-// middelhoge struik (vlier/meidoorn-achtig): bundel dunne stammen met een brede, rommelige kruin.
-// Eén mesh voor de stammen en één voor de kruin, zodat wegfaden en wiegen in de wind blijven werken.
+// kale takken: recursief vertakkende twijgen (winter), samengevoegd tot één geometrie
+const _up = new THREE.Vector3(0, 1, 0);
+function branches(out, r, from, dir, len, rad, depth, opt) {
+  const sides = depth > 1 ? 3 : 5, g = new THREE.CylinderGeometry(rad * 0.65, rad, len, sides, 1, true); g.deleteAttribute('uv');
+  g.translate(0, len / 2, 0); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(_up, dir)); g.translate(from.x, from.y, from.z); out.push(g);
+  if (depth <= 0) return;
+  const end = from.clone().addScaledVector(dir, len), n = depth > 2 ? 2 + (r() < 0.5) : 3;
+  for (let i = 0; i < n; i++) {
+    const d = dir.clone().add(new THREE.Vector3((r() - 0.5) * opt.spread, (r() - 0.2) * 0.5, (r() - 0.5) * opt.spread)).normalize();
+    if (d.y < 0.15) { d.y = 0.15; d.normalize(); }
+    const at = i === 0 ? end : from.clone().lerp(end, 0.55 + r() * 0.4);
+    branches(out, r, at, d, len * (0.6 + r() * 0.15), rad * 0.62, depth - 1, opt);
+  }
+}
+const inLeaf = () => { const m = new Date().getMonth(); return m >= 3 && m <= 9; }; // april t/m oktober in het blad
+
+// middelhoge struik (vlier/meidoorn-achtig): bundel stammen die uitwaaieren in kale twijgen; van april t/m oktober met blad.
+// Stammen = 'trunk', twijgen of blad = 'crown' (wiegt in de wind en kan worden weggefaded).
 function tallShrub(x, y0, z, h, w, seed, cols, parent, bark) {
-  const r = rnd(seed), stems = [];
-  for (let i = 0; i < 6; i++) {
-    const L = h * (0.55 + r() * 0.3), b = new THREE.CylinderGeometry(0.018, 0.04, L, 5); b.translate(0, L / 2, 0);
-    b.rotateZ(0.15 + r() * 0.35); b.rotateY(r() * 6.28); b.translate((r() - 0.5) * 0.15, 0, (r() - 0.5) * 0.15); stems.push(b);
+  const r = rnd(seed), stems = [], twigs = [], stemH = h * 0.45;
+  for (let i = 0; i < 5; i++) {
+    const a = r() * 6.28, d = new THREE.Vector3(Math.cos(a) * 0.35, 1, Math.sin(a) * 0.35).normalize();
+    const base = new THREE.Vector3((r() - 0.5) * 0.2, 0, (r() - 0.5) * 0.2), L = stemH * (0.8 + r() * 0.4);
+    branches(stems, r, base, d, L, 0.035 + r() * 0.015, 0, {});
+    const top = base.clone().addScaledVector(d, L).sub(new THREE.Vector3(0, stemH, 0)); // twijgen t.o.v. het kruinpunt
+    branches(twigs, r, top, d, (h - stemH) * 0.45, 0.022, 4, { spread: 1.1 * w / h + 0.5 });
   }
   const tm = new THREE.Mesh(mergeGeometries(stems), bark.clone()); tm.position.set(x, y0, z); tm.castShadow = true; parent.add(tm);
-  const cy = h * 0.6, blobs = [];
-  for (let i = 0; i < 8; i++) {
-    const rad = w * (0.38 + r() * 0.2), a = (i / 8) * 6.28 + r() * 0.6, o = i ? w * (0.35 + r() * 0.25) : 0;
-    const g = foliageBlob(rad, seed * 11 + i, cols, { detail: 3, flat: 0.5 });
-    g.translate(Math.cos(a) * o, (r() - 0.5) * h * 0.45 + (i ? 0 : h * 0.15), Math.sin(a) * o); blobs.push(g);
-  }
-  const crown = new THREE.Mesh(mergeGeometries(blobs), leafMat().clone()); // eigen materiaal: wordt los weggefaded
-  crown.position.set(x, y0 + cy, z); crown.castShadow = true; crown.receiveShadow = true; parent.add(crown);
+  let crown;
+  if (inLeaf()) {
+    const blobs = [];
+    for (let i = 0; i < 8; i++) {
+      const rad = w * (0.38 + r() * 0.2), a = (i / 8) * 6.28 + r() * 0.6, o = i ? w * (0.35 + r() * 0.25) : 0;
+      const g = foliageBlob(rad, seed * 11 + i, cols, { detail: 3, flat: 0.5 });
+      g.translate(Math.cos(a) * o, h * 0.15 + (r() - 0.5) * h * 0.35, Math.sin(a) * o); blobs.push(g);
+    }
+    crown = new THREE.Mesh(mergeGeometries(blobs), leafMat().clone());
+  } else crown = new THREE.Mesh(mergeGeometries(twigs), bark.clone());
+  crown.position.set(x, y0 + stemH, z); crown.castShadow = true; crown.receiveShadow = true; parent.add(crown);
   return { crown, trunk: tm };
+}
+// lage kale struik / dode takkenhoop (geen wind/fade nodig)
+function bareBush(out, x, y, z, h, seed, spread = 1.4, n = 4) {
+  const r = rnd(seed);
+  for (let i = 0; i < n; i++) { const a = r() * 6.28, d = new THREE.Vector3(Math.cos(a) * 0.5, 1, Math.sin(a) * 0.5).normalize();
+    branches(out, r, new THREE.Vector3(x + (r() - 0.5) * 0.2, y, z + (r() - 0.5) * 0.2), d, h * 0.35, 0.018, 3, { spread }); }
 }
 
 // ruig gras: plukjes sprieten als InstancedMesh
@@ -189,71 +224,86 @@ export function grassTufts(area, count, seed, parent, opt = {}) {
   im.receiveShadow = true; parent.add(im); return im;
 }
 
-// verwilderde groenstrook achter de tuin, op het duin (hoger dan de tegels)
-export const DUNE_H = 1.0;
+// verwilderde groenstrook achter de tuin (zoals op de foto van december): het groen ligt op het duin, ruim
+// een verdieping hoger dan de tegels, achter een houten beschoeiing met de oude poort erin. Op de strook: ruig gras,
+// kale struiken en jonge boompjes, hopen dood snoeihout en bramen, klimop rechts, bamboe links en een schapenhek achteraan.
+export const DUNE_H = 1.75;
 export function wildStrip(parent, trees) {
-  // ondergrond: ruig gras met strooisel, kale plekken en droge pollen
+  // ondergrond: ruig, half verdord gras met kale plekken en strooisel
   const N = 512, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'), r = rnd(13);
-  g.fillStyle = '#56693a'; g.fillRect(0, 0, N, N);
-  for (let i = 0; i < 26; i++) { const gr = g.createRadialGradient(0, 0, 0, 0, 0, 1); const k = r(); gr.addColorStop(0, k < 0.4 ? 'rgba(110,92,60,.55)' : k < 0.7 ? 'rgba(140,135,80,.45)' : 'rgba(45,70,35,.5)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = '#5c6e3c'; g.fillRect(0, 0, N, N);
+  for (let i = 0; i < 30; i++) { const gr = g.createRadialGradient(0, 0, 0, 0, 0, 1); const k = r(); gr.addColorStop(0, k < 0.45 ? 'rgba(105,85,58,.6)' : k < 0.7 ? 'rgba(145,135,85,.45)' : 'rgba(55,85,40,.5)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
     g.save(); g.translate(r() * N, r() * N); g.scale(20 + r() * 70, 20 + r() * 60); g.fillStyle = gr; g.beginPath(); g.arc(0, 0, 1, 0, 7); g.fill(); g.restore(); }
-  for (let i = 0; i < 9000; i++) { const k = r(); g.fillStyle = k < 0.55 ? `rgba(${70 + r() * 50 | 0},${95 + r() * 50 | 0},${45 + r() * 25 | 0},.6)` : k < 0.8 ? `rgba(${140 + r() * 40 | 0},${125 + r() * 30 | 0},${70 + r() * 20 | 0},.5)` : 'rgba(90,70,45,.45)';
+  for (let i = 0; i < 9000; i++) { const k = r(); g.fillStyle = k < 0.55 ? `rgba(${70 + r() * 50 | 0},${100 + r() * 50 | 0},${45 + r() * 25 | 0},.6)` : k < 0.8 ? `rgba(${140 + r() * 40 | 0},${125 + r() * 30 | 0},${70 + r() * 20 | 0},.5)` : 'rgba(90,68,45,.5)';
     g.save(); g.translate(r() * N, r() * N); g.rotate(r() * 6.28); g.fillRect(0, 0, 1 + r() * 1.5, 3 + r() * 6); g.restore(); }
   const t = tex(c); t.repeat.set(3, 2);
-  // het groen ligt hoger dan de tuin (het huis staat tegen een duin): talud vanaf de poort omhoog, daarna een golvend plateau
   const X0 = -1.56, X1 = 7.44, Z0 = 9.66, Z1 = 15.2, HD = DUNE_H;
-  const prof = (z) => { const k = Math.max(0, Math.min(1, (z - Z0) / 1.3)); return HD * k * k * (3 - 2 * k); };
-  const yAt = (x, z) => prof(z) + (z > Z0 + 1.2 ? 0.12 * Math.sin(x * 0.9 + 1) * Math.sin(z * 1.3) + 0.08 * Math.sin(x * 2.1 + z * 0.7) : 0) * Math.min(1, (z - Z0 - 1.2) / 0.8);
-  const SX = 45, SZ = 30, geo = new THREE.PlaneGeometry(X1 - X0, Z1 - Z0, SX, SZ); geo.rotateX(-Math.PI / 2); geo.translate((X0 + X1) / 2, 0, (Z0 + Z1) / 2);
-  const gp = geo.attributes.position; for (let i = 0; i < gp.count; i++) gp.setY(i, yAt(gp.getX(i), gp.getZ(i)) + 0.02);
+  const yAt = (x, z) => HD + 0.18 * Math.min(1, (z - Z0) / 3) + 0.1 * Math.sin(x * 0.9 + 1) * Math.sin(z * 1.3) + 0.06 * Math.sin(x * 2.1 + z * 0.7);
+  const SX = 45, SZ = 28, geo = new THREE.PlaneGeometry(X1 - X0, Z1 - Z0, SX, SZ); geo.rotateX(-Math.PI / 2); geo.translate((X0 + X1) / 2, 0, (Z0 + Z1) / 2);
+  const gp = geo.attributes.position; for (let i = 0; i < gp.count; i++) gp.setY(i, yAt(gp.getX(i), gp.getZ(i)));
   geo.computeVertexNormals();
   const ground = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: t, roughness: 1 })); ground.receiveShadow = true; parent.add(ground);
-  // zijkanten van de duin: zand met wortels, als doorsnede van de maquette
+  // zijkanten van de duin: zand, als doorsnede van de maquette
   const sand = new THREE.MeshStandardMaterial({ color: 0xb79c72, roughness: 1, side: THREE.DoubleSide });
-  for (const x of [X0, X1]) { const pts = [new THREE.Vector2(Z0, 0)]; for (let k = 0; k <= SZ; k++) { const z = Z0 + (k / SZ) * (Z1 - Z0); pts.push(new THREE.Vector2(z, yAt(x, z) + 0.02)); } pts.push(new THREE.Vector2(Z1, 0));
-    const sg = new THREE.ShapeGeometry(new THREE.Shape(pts)); sg.rotateY(-Math.PI / 2); sg.translate(x, 0, 0); // shape-x = z
-    const m = new THREE.Mesh(sg, sand); m.receiveShadow = true; parent.add(m); }
-  { const pts = []; for (let k = 0; k <= SX; k++) { const x = X0 + (k / SX) * (X1 - X0); pts.push(new THREE.Vector2(x, yAt(x, Z1) + 0.02)); } pts.push(new THREE.Vector2(X1, 0), new THREE.Vector2(X0, 0));
+  for (const x of [X0, X1]) { const pts = [new THREE.Vector2(Z0, 0)]; for (let k = 0; k <= SZ; k++) { const z = Z0 + (k / SZ) * (Z1 - Z0); pts.push(new THREE.Vector2(z, yAt(x, z))); } pts.push(new THREE.Vector2(Z1, 0));
+    const sg = new THREE.ShapeGeometry(new THREE.Shape(pts)); sg.rotateY(-Math.PI / 2); sg.translate(x, 0, 0); parent.add(new THREE.Mesh(sg, sand)); }
+  { const pts = []; for (let k = 0; k <= SX; k++) { const x = X0 + (k / SX) * (X1 - X0); pts.push(new THREE.Vector2(x, yAt(x, Z1))); } pts.push(new THREE.Vector2(X1, 0), new THREE.Vector2(X0, 0));
     const sg = new THREE.ShapeGeometry(new THREE.Shape(pts)); sg.translate(0, 0, Z1); parent.add(new THREE.Mesh(sg, sand)); }
-  // trapje van oude bielzen achter de poort, het talud op
-  { const wood = new THREE.MeshStandardMaterial({ color: 0x5a4636, roughness: 1 }), n = 4;
-    for (let i = 0; i < n; i++) { const top = ((i + 1) / n) * prof(Z0 + 0.32 * (i + 1) + 0.15), z = Z0 + 0.12 + 0.32 * i;
-      const st = new THREE.Mesh(new THREE.BoxGeometry(1.0, top, 0.34), wood); st.position.set(0.1, top / 2, z + 0.17); st.castShadow = st.receiveShadow = true; parent.add(st); } }
+  // houten beschoeiing langs de achterkant van de tuin (houdt het duin tegen), groen uitgeslagen
+  { const at = algaeTex().clone(); at.needsUpdate = true; at.repeat.set(4, 1);
+    const wm = new THREE.MeshStandardMaterial({ color: 0x6f7a52, map: at, roughness: 1 }), wl = new THREE.Mesh(new THREE.BoxGeometry(X1 - X0, HD + 0.12, 0.08), wm);
+    wl.position.set((X0 + X1) / 2, (HD + 0.12) / 2, Z0 + 0.01); wl.castShadow = wl.receiveShadow = true; parent.add(wl);
+    const post = new THREE.MeshStandardMaterial({ color: 0x4e4a3c, roughness: 1 });
+    for (const x of [-1.25, 1.35]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.1, HD + 0.2, 0.1), post); p.position.set(x, (HD + 0.2) / 2, Z0 - 0.06); p.castShadow = true; parent.add(p); } }
 
-  // gras: dicht en hoog, minder op het paadje
-  grassTufts((rr) => { let x, z; do { x = -1.5 + rr() * 8.9; z = 9.7 + rr() * 5.4; } while (Math.abs(x - 0.1) < 0.6 && z < 11.2); return [x, z, x, z]; }, 1500, 21, parent, { scale: 1.3, yAt });
-  // langs de voet van de tuinmuur en de poort: lage onkruidjes in de voegen
+  // gras
+  grassTufts((rr) => { const x = X0 + 0.05 + rr() * (X1 - X0 - 0.1), z = Z0 + 0.1 + rr() * (Z1 - Z0 - 0.2); return [x, z, x, z]; }, 1700, 21, parent, { scale: 0.75, yAt, cols: [0x5f7f3a, 0x6d8a45, 0x7a9448, 0x9a9258, 0x52733a] });
+  // langs de voet van de tuinmuur en de beschoeiing: lage onkruidjes in de voegen
   grassTufts((rr) => { const k = rr(); return k < 0.5 ? [-1.25, 4.4, -1.2, 9.5] : k < 0.8 ? [-1.25, 9.45, 1.4, 9.5] : [-1.25, 0.1, -1.2, 4.2]; }, 160, 33, parent, { scale: 0.45, cols: [0x5f7d3a, 0x6f8a45, 0x7f8f4a] });
 
-  // struiken en bramen (één samengevoegde mesh)
-  const SH = [
-    [-0.9, 10.6, 0.5, 'bramble'], [1.3, 10.3, 0.42, 'green'], [2.6, 10.9, 0.55, 'bramble'], [3.9, 10.4, 0.6, 'dark'], [5.2, 10.8, 0.5, 'green'], [6.6, 10.5, 0.55, 'bramble'],
-    [-0.4, 12.6, 0.7, 'dark'], [1.9, 12.4, 0.65, 'green'], [3.3, 13.1, 0.75, 'bramble'], [4.9, 12.3, 0.6, 'autumn'], [6.4, 12.9, 0.7, 'dark'], [7.2, 11.6, 0.5, 'green'],
-    [-1.0, 14.4, 0.7, 'green'], [0.8, 14.3, 0.8, 'dark'], [2.6, 14.5, 0.7, 'bramble'], [4.3, 14.4, 0.85, 'dark'], [6.0, 14.4, 0.75, 'green'], [7.2, 14.2, 0.6, 'autumn'],
-  ];
-  const parts = []; SH.forEach(([x, z, s, p], i) => parts.push(...shrubGeo(x, z, s, 100 + i, PAL[p]).map((g) => g.translate(0, yAt(x, z) - 0.05, 0))));
-  const shrubs = new THREE.Mesh(mergeGeometries(parts), leafMat());
-  shrubs.castShadow = shrubs.receiveShadow = true; parent.add(shrubs);
+  // dood snoeihout en bramen: bruine, lage hopen (één mesh) + losse takken erop
+  const DEAD = [0x5a4632, 0x806246, 0x3a3024], heaps = [], twigs = [];
+  const HP = [[-0.2, 10.05, 0.55], [0.9, 10.0, 0.5], [2.2, 10.2, 0.6], [3.4, 10.1, 0.45], [4.6, 11.4, 0.7], [5.6, 12.0, 0.6], [2.8, 12.6, 0.5], [6.8, 13.2, 0.55], [0.3, 13.8, 0.45]];
+  HP.forEach(([x, z, s], i) => { const y = yAt(x, z);
+    for (const gg of shrubGeo(x, z, s * 0.8, 300 + i, DEAD)) { gg.scale(1, 0.4, 1); gg.translate(0, y - 0.04, 0); heaps.push(gg); }
+    bareBush(twigs, x, y + s * 0.05, z, s * 1.4, 400 + i, 2.6, 6); });
+  // over de rand van de beschoeiing hangend snoeihout (boven de poort)
+  for (let k = 0; k < 14; k++) { const x = -1.2 + (k / 13) * 2.6, a = (r() - 0.5) * 0.6, L = 0.5 + r() * 0.5;
+    const gg = new THREE.CylinderGeometry(0.008, 0.015, L, 3, 1, true); gg.deleteAttribute('uv'); gg.translate(0, L / 2, 0); gg.rotateX(-1.1 - r() * 0.6); gg.rotateY(a); gg.translate(x, HD + 0.1, Z0 + 0.15); twigs.push(gg); }
+  const hm = new THREE.Mesh(mergeGeometries(heaps), leafMat()); hm.castShadow = hm.receiveShadow = true; parent.add(hm);
 
-  // kale bramenranken en riet/hoge stengels ertussen
-  const stem = new THREE.MeshStandardMaterial({ color: 0x7a5a42, roughness: 1 }), rr = rnd(57), arcs = [];
-  for (let k = 0; k < 26; k++) {
-    const [x, z, s] = SH[Math.floor(rr() * SH.length)], a = rr() * 6.28, L = s * (1.2 + rr());
-    const ex = x + Math.cos(a) * L, ez = z + Math.sin(a) * L, p0 = new THREE.Vector3(x + Math.cos(a) * s * 0.3, yAt(x, z) + s * 0.6, z + Math.sin(a) * s * 0.3), p2 = new THREE.Vector3(ex, yAt(ex, ez) + 0.03, ez);
-    const p1 = p0.clone().lerp(p2, 0.5).add(new THREE.Vector3(0, s * 0.9, 0));
-    arcs.push(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(p0, p1, p2), 10, 0.012, 4, false));
-  }
-  const bram = new THREE.Mesh(mergeGeometries(arcs.map((g) => { g.deleteAttribute('uv'); return g; })), stem); parent.add(bram);
-  const reed = [];
-  for (let k = 0; k < 60; k++) {
-    const h = 0.7 + rr() * 0.7, gg = new THREE.CylinderGeometry(0.006, 0.01, h, 3, 1, true); gg.deleteAttribute('uv'); gg.translate(0, h / 2, 0);
-    const hd = new THREE.CylinderGeometry(0.02, 0.02, 0.1, 4, 1, true); hd.deleteAttribute('uv'); hd.translate(0, h, 0); // droge pluim
-    const one = mergeGeometries([gg, hd]); one.rotateZ((rr() - 0.5) * 0.35); one.rotateX((rr() - 0.5) * 0.35); { const x = -1.4 + rr() * 8.8, z = 10.9 + rr() * 4.1; one.translate(x, yAt(x, z) - 0.03, z); } reed.push(one);
-  }
-  const rd = new THREE.Mesh(mergeGeometries(reed), new THREE.MeshStandardMaterial({ color: 0xa8955e, roughness: 1 })); rd.castShadow = true; parent.add(rd);
+  // lage kale struikjes verspreid (bramen, jonge opslag)
+  const BB = [[-0.9, 11.0, 1.2], [1.7, 11.3, 1.4], [3.0, 11.2, 1.1], [5.0, 10.6, 1.0], [6.5, 11.6, 1.3], [-0.6, 12.9, 1.5], [3.6, 14.4, 1.4], [5.6, 14.0, 1.2], [1.6, 14.6, 1.6], [7.0, 14.6, 1.3]];
+  BB.forEach(([x, z, h], i) => bareBush(twigs, x, yAt(x, z) - 0.03, z, h, 500 + i, 1.5, 5));
+  const bark = new THREE.MeshStandardMaterial({ color: 0x5a4b3e, roughness: 1 });
+  const tw = new THREE.Mesh(mergeGeometries(twigs), bark); tw.castShadow = true; parent.add(tw);
 
-  // bomen: vlier/wilg-achtig, met takken en een rommelige kruin
-  const bark = new THREE.MeshStandardMaterial({ color: 0x5e5247, roughness: 1 });
-  for (const [x, z, h, w, sd, pal] of [[1.2, 12.9, 2.3, 1.5, 3, PAL.green], [4.0, 13.4, 2.6, 1.7, 4, PAL.dark], [6.2, 11.4, 2.1, 1.4, 5, PAL.green]])
+  // klimop rechts (over de achterkant van het schuurtje en richting de buren): donkergroene, groenblijvende massa
+  { const parts = [];
+    [[3.3, 10.0, 0.55], [4.1, 10.2, 0.65], [5.0, 10.0, 0.6], [5.9, 10.3, 0.7], [6.9, 10.2, 0.65], [6.6, 11.3, 0.6], [7.1, 12.4, 0.55]].forEach(([x, z, s], i) => {
+      for (const gg of shrubGeo(x, z, s, 700 + i, PAL.ivy)) { gg.scale(1, 0.7, 1); gg.translate(0, yAt(x, z) - 0.08, 0); parts.push(gg); } });
+    // klimop die over de rand van het schuurtjesdak en de beschoeiing omlaag hangt
+    for (const [x, w] of [[2.5, 1.0], [3.4, 0.5]]) { const gg = foliageBlob(0.35, 790 + x * 10, PAL.ivy, { detail: 2, flat: 0.1 }); gg.scale(w / 0.35, 0.9, 0.5); gg.translate(x, HD - 0.15, Z0 - 0.05); parts.push(gg); }
+    const iv = new THREE.Mesh(mergeGeometries(parts), leafMat()); iv.castShadow = iv.receiveShadow = true; parent.add(iv); }
+
+  // bamboe links achter: bosje groene stengels met smalle blaadjes in pluimen langs de bovenste helft
+  { const stems = [], leaves = [], rb = rnd(81), bx = -0.9, bz = 14.2, by = yAt(bx, bz);
+    for (let k = 0; k < 22; k++) {
+      const h = 2.0 + rb() * 1.3, tz = (rb() - 0.5) * 0.22, tx = (rb() - 0.5) * 0.22, ox = bx + (rb() - 0.5) * 0.6, oz = bz + (rb() - 0.5) * 0.6;
+      const gg = new THREE.CylinderGeometry(0.011, 0.016, h, 4, 1, true); gg.deleteAttribute('uv'); gg.translate(0, h / 2, 0); gg.rotateZ(tz); gg.rotateX(tx); gg.translate(ox, by, oz); stems.push(gg);
+      for (let j = 0; j < 14; j++) { const f = 0.45 + rb() * 0.55, lf = new THREE.PlaneGeometry(0.035, 0.2); lf.deleteAttribute('uv'); lf.translate(0, -0.1, 0);
+        lf.rotateZ(1.0 + rb() * 0.9); lf.rotateY(rb() * 6.28); const lx = ox + Math.sin(tz) * -h * f, lz = oz + Math.sin(tx) * h * f; lf.translate(lx, by + h * f * Math.cos(tz), lz); leaves.push(lf); }
+    }
+    const sm = new THREE.Mesh(mergeGeometries(stems), new THREE.MeshStandardMaterial({ color: 0x8a9a52, roughness: 0.8 })); sm.castShadow = true; parent.add(sm);
+    const lm = new THREE.Mesh(mergeGeometries(leaves), new THREE.MeshStandardMaterial({ color: 0x6f8a3c, roughness: 0.8, side: THREE.DoubleSide })); lm.castShadow = true; parent.add(lm); }
+
+  // schapenhek (kastanjehouten paaltjes met draad) achteraan langs de strook
+  { const pal = [], rp = rnd(91);
+    for (let x = X0 + 0.05; x < X1; x += 0.11) { const h = 0.95 + rp() * 0.12, gg = new THREE.BoxGeometry(0.035, h, 0.025); gg.deleteAttribute('uv'); gg.rotateZ((rp() - 0.5) * 0.06); gg.translate(x, yAt(x, Z1 - 0.1) + h / 2 - 0.05, Z1 - 0.1); pal.push(gg); }
+    for (const yy of [0.25, 0.75]) { const gg = new THREE.BoxGeometry(X1 - X0, 0.012, 0.012); gg.deleteAttribute('uv'); gg.translate((X0 + X1) / 2, yAt(2, Z1 - 0.1) + yy, Z1 - 0.115); pal.push(gg); }
+    const hm2 = new THREE.Mesh(mergeGeometries(pal), new THREE.MeshStandardMaterial({ color: 0x8a7a66, roughness: 1 })); hm2.castShadow = true; parent.add(hm2); }
+
+  // drie middelhoge struiken: de hoogste beplanting van de strook
+  for (const [x, z, h, w, sd, pal] of [[1.0, 12.6, 3.0, 1.6, 3, PAL.green], [3.9, 13.2, 3.3, 1.8, 4, PAL.dark], [6.1, 11.9, 2.8, 1.5, 5, PAL.green]])
     trees.push(tallShrub(x, yAt(x, z) - 0.05, z, h, w, sd, pal, parent, bark));
 }
