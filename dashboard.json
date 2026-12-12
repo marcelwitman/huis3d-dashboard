@@ -447,43 +447,50 @@
         "peak_power": 1720,
         "panels": 4,
         "tilt": 48,
-        "azimuth": 270
+        "azimuth": 270,
+        "weather": "weather.thuis",
+        "export_today": "sensor.hal_p1_meter_stroom_teruggeleverd_vandaag",
+        "import_today": "sensor.hal_p1_meter_stroom_afgenomen_vandaag",
+        "export_stat": "sensor.hal_p1_meter_energie_export",
+        "import_stat": "sensor.hal_p1_meter_energie_import",
+        "tariff": "sensor.hal_p1_meter_tarief",
+        "days": 10
       },
       "cards": [
         {
-          "source": "solar_today",
-          "name": "Geschat vandaag",
+          "source": "sol_gen",
+          "name": "Opgewekt vandaag",
           "icon": "sun",
           "position": "left"
         },
         {
-          "source": "solar_peak",
-          "name": "Hoogste punt vandaag",
-          "icon": "chart",
+          "source": "sol_self",
+          "name": "Zelf gebruikt",
+          "icon": "home",
           "position": "left"
         },
         {
-          "source": "sun",
-          "name": "Zon",
-          "icon": "sun",
+          "source": "sol_export",
+          "name": "Teruggeleverd",
+          "icon": "up",
           "position": "left"
         },
         {
-          "entity": "sensor.hal_p1_meter_vermogen",
-          "name": "Verbruik nu",
+          "source": "use_today",
+          "name": "Verbruikt vandaag",
           "icon": "plug",
           "position": "right"
         },
         {
-          "entity": "sensor.hal_p1_meter_stroom_afgenomen_vandaag",
-          "name": "Afgenomen vandaag",
+          "source": "net_today",
+          "name": "Van het net (netto)",
           "icon": "down",
           "position": "right"
         },
         {
-          "source": "solar_info",
-          "name": "Installatie",
-          "icon": "solar",
+          "source": "saved_today",
+          "name": "Bespaard vandaag",
+          "icon": "euro",
           "position": "right"
         }
       ]

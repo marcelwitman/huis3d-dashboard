@@ -5,9 +5,10 @@ import { sunPos, moonPos, clearSkyPower, daySeries, energy } from './solar.js';
 import { thermoHTML, bindThermo, updThermo, climateHTML, bindClimate, updClimate, chipHTML, chipVisible, si } from './thermo.js';
 import { feedFlightLog, FLOG, slantKm, planeName, flightLog, fcPts, extremes, moonPhase, moonName, moonSvg } from './pages.js';
 import { IdleScreen, IDLE_STYLE } from './idle.js';
+import { loadSolarDays, loadPrices, todayBalance, daySaved, cloudFactor } from './solarstats.js';
 import { makePage, PAGE_STYLE, ico, wx, windInfo, WX_NL as WXN, BFT, dirName, sunTimes } from './pages.js';
 
-const VERSION = '4.5.0';
+const VERSION = '4.6.0';
 
 // Eenvoudige lijn-iconen (fallback als ha-icon niet beschikbaar is of geen mdi: is opgegeven)
 const ICONS = {
@@ -37,6 +38,7 @@ const ICONS = {
   wave: 'M2 12c2.5-3 5-3 7.5 0s5 3 7.5 0 3.5-2 5 0 M2 17c2.5-3 5-3 7.5 0s5 3 7.5 0 3.5-2 5 0 M2 7c2.5-3 5-3 7.5 0s5 3 7.5 0 3.5-2 5 0',
   bulb: 'M9 18h6 M10 21h4 M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z',
   plane: 'M21 15.5l-8-5V4.5a1.5 1.5 0 0 0-3 0v6l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-4.5l8 2.5z',
+  euro: 'M17 6.5A6.5 6.5 0 1 0 17 17.5 M4 10.5h9 M4 13.5h9',
   camera: 'M3 8h4l2-3h6l2 3h4v11H3z M12 10a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z',
 };
 
@@ -82,12 +84,13 @@ const DEMO = {
       // Geen omvormer-sensor? Dan schat de kaart de opbrengst bij heldere lucht uit de zonnestand.
       solar: { power_entity: '', peak_power: 1720, panels: 4, tilt: 48, azimuth: 270 },
       cards: [
-        { source: 'solar_today', name: 'Geschat vandaag', icon: 'sun', position: 'left' },
-        { source: 'solar_peak', name: 'Hoogste punt vandaag', icon: 'chart', position: 'left' },
-        { source: 'sun', name: 'Zon', icon: 'sun', position: 'left' },
-        { entity: 'sensor.hal_p1_meter_vermogen', name: 'Verbruik nu', icon: 'plug', position: 'right' },
-        { entity: 'sensor.hal_p1_meter_stroom_afgenomen_vandaag', name: 'Afgenomen vandaag', icon: 'down', position: 'right' },
-        { source: 'solar_info', name: 'Installatie', icon: 'solar', position: 'right' },
+        // links: wat de panelen deden · rechts: de rekensom verbruikt − opgewekt = van het net, en wat het scheelt
+        { source: 'sol_gen', name: 'Opgewekt vandaag', icon: 'sun', position: 'left' },
+        { source: 'sol_self', name: 'Zelf gebruikt', icon: 'home', position: 'left' },
+        { source: 'sol_export', name: 'Teruggeleverd', icon: 'up', position: 'left' },
+        { source: 'use_today', name: 'Verbruikt vandaag', icon: 'plug', position: 'right' },
+        { source: 'net_today', name: 'Van het net (netto)', icon: 'down', position: 'right' },
+        { source: 'saved_today', name: 'Bespaard vandaag', icon: 'euro', position: 'right' },
       ],
     },
   ],
@@ -688,12 +691,18 @@ class Huis3dCard extends HTMLElement {
           </div></div>
           <div class="spark">
             <div class="sl"><span>Vandaag</span><span class="peak"></span></div>
-            <svg viewBox="0 0 300 80" preserveAspectRatio="none"><defs><linearGradient id="sg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffc857" stop-opacity=".55"/><stop offset="1" stop-color="#ffc857" stop-opacity="0"/></linearGradient></defs><path class="area" fill="url(#sg)"/><path class="line"/><line class="now" y1="0" y2="80"/></svg>
+            <svg viewBox="0 0 300 80" preserveAspectRatio="none"><defs><linearGradient id="sg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffc857" stop-opacity=".55"/><stop offset="1" stop-color="#ffc857" stop-opacity="0"/></linearGradient></defs><path class="clrl"/><path class="area" fill="url(#sg)"/><path class="line"/><line class="now" y1="0" y2="80"/></svg>
             <div class="axis"><span>06</span><span>09</span><span>12</span><span>15</span><span>18</span><span>21</span></div>
           </div>
+          <div class="sdays">
+            <div class="sl"><span>Opbrengst per dag</span><span class="sdt"></span></div>
+            <div class="sdb"></div>
+            <div class="lg"><i class="lself"></i>Zelf gebruikt <i class="lexp"></i>Teruggeleverd (gemeten)<span class="sdn"></span></div>
+          </div>
         </div>`;
-      hero.querySelector('.solarhero').addEventListener('click', () => this._moreInfo(s.solar.power_entity));
+      hero.querySelector('.solarhero').addEventListener('click', () => s.solar.power_entity && this._moreInfo(s.solar.power_entity));
       this._loadHistory(s.solar);
+      this._loadSolarDays(true);
     } else hero.innerHTML = '';
     root.querySelector('.root').dataset.view = s.view || '';
   }
@@ -734,9 +743,61 @@ class Huis3dCard extends HTMLElement {
         const dirs = ['N', 'NNO', 'NO', 'ONO', 'O', 'OZO', 'ZO', 'ZZO', 'Z', 'ZZW', 'ZW', 'WZW', 'W', 'WNW', 'NW', 'NNW'];
         return p.alt > 0 ? { v: nf(p.alt, 0), u: '° hoog', raw: p.alt, sec: 'uit het ' + dirs[Math.round(p.az / 22.5) % 16] } : { v: 'Onder', u: '', raw: null, sec: 'panelen liggen op het westen' };
       }
+      case 'sol_gen': case 'sol_self': case 'sol_export': case 'use_today': case 'net_today': case 'saved_today': {
+        const b = this._balance(); if (!b) return { v: '—', u: '', raw: null };
+        const fx = (x, d) => Number(x).toLocaleString('nl-NL', { minimumFractionDigits: d, maximumFractionDigits: d }), k = (x) => (x == null ? '—' : fx(x, x >= 10 ? 1 : 2)), eur = (x) => '€ ' + fx(x, 2);
+        const pct = b.gen > 0.005 ? Math.round((b.self / b.gen) * 100) : null;
+        switch (cd.source) {
+          case 'sol_gen': return { v: k(b.gen), u: 'kWh', raw: b.gen, sec: b.measured ? 'gemeten' : `schatting · heldere lucht ${k(b.clear)}` };
+          case 'sol_self': return { v: k(b.self), u: 'kWh', raw: b.self, sec: pct != null ? `${pct}% van de opwek` : 'nog niets opgewekt' };
+          case 'sol_export': return { v: k(b.exp), u: 'kWh', raw: b.exp, sec: b.exp != null ? `gemeten · ${eur((b.exp || 0) * b.pE)} vergoeding` : 'geen meterdata' };
+          case 'use_today': return { v: k(b.use), u: 'kWh', raw: b.use, sec: b.imp != null ? `${k(b.imp)} van het net + ${k(b.self)} eigen zon` : '' };
+          case 'net_today': return { v: k(b.net), u: 'kWh', raw: b.net, sec: b.use != null ? `${k(b.use)} verbruikt − ${k(b.gen)} opgewekt` : '' };
+          case 'saved_today': { const tot = this._sdays?.days?.reduce((a, d) => a + daySaved(d.today ? { ...d, est: b.gen, exp: b.exp } : d, this._prices).eur, 0); return { v: eur(b.saved), u: '', raw: b.saved, sec: tot != null ? `${this._sdays.days.length} dagen samen ${eur(tot)}` : `zon × € ${nf(b.pI, 2)} per kWh` }; }
+        }
+        return { v: '—', u: '', raw: null };
+      }
       case 'solar_info': return { v: `${o.panels || 4} × ${Math.round(o.peak / (o.panels || 4))}`, u: 'Wp', raw: null, sec: `${nf(o.peak / 1000, 2)} kWp · westdak ${Math.round(o.tilt)}°` };
     }
     return { v: '—', u: '', raw: null };
+  }
+
+  _balance() {
+    const o = this._solarCfg(); if (!o) return null;
+    return todayBalance(this, o, o, this._sdays, this._prices);
+  }
+
+  async _loadSolarDays(force) {
+    const o = this._solarCfg(); if (!o || !this._hass) return;
+    if (this._sdLoading) return;
+    if (!force && this._sdays && Date.now() - this._sdays.ts < 10 * 60e3) { this._drawDays(); return; }
+    this._sdLoading = true;
+    try {
+      if (!this._prices) this._prices = await loadPrices(this._hass, o);
+      if (!this._sdays || Date.now() - this._sdays.ts > 10 * 60e3) this._sdays = await loadSolarDays(this, o, o, o.days || 10);
+    } catch (e) { /* geen data */ }
+    this._sdLoading = false;
+    this._drawDays(); this._update();
+    const s = this._config.slides[this._slide]; if (s?.solar) this._loadHistory(s.solar);
+  }
+
+  _drawDays() {
+    const el = this.shadowRoot.querySelector('.sdays'); if (!el || !this._sdays) return;
+    const b = this._balance(), days = this._sdays.days.map((d) => d.today && b ? { ...d, est: b.gen, exp: b.exp } : d);
+    const vals = days.map((d) => daySaved(d, this._prices));
+    const max = Math.max(0.3, ...vals.map((v) => v.gen), ...days.map((d) => d.clear));
+    const fmt = (x) => Number(x).toLocaleString('nl-NL', { minimumFractionDigits: x >= 1 ? 1 : 2, maximumFractionDigits: x >= 1 ? 1 : 2 });
+    const wd = (t) => new Date(t).toLocaleDateString('nl-NL', { weekday: 'short' }).replace('.', '');
+    el.querySelector('.sdb').innerHTML = days.map((d, i) => {
+      const v = vals[i], h = (x) => Math.max(0, (x / max) * 100);
+      return `<div class="sdc${d.today ? ' tod' : ''}" title="${new Date(d.d0).toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' })}: ${fmt(v.gen)} kWh opgewekt (${fmt(v.self)} zelf gebruikt, ${fmt(v.exp)} teruggeleverd) · € ${v.eur.toLocaleString('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} bespaard">
+        <div class="sdv">${fmt(v.gen)}</div>
+        <div class="sdbar"><i class="clr" style="height:${h(d.clear).toFixed(1)}%"></i><i class="self" style="height:${h(v.self).toFixed(1)}%"></i><i class="exp" style="height:${h(v.exp).toFixed(1)}%;bottom:${h(v.self).toFixed(1)}%"></i></div>
+        <div class="sdd">${d.today ? 'vandaag' : wd(d.d0)}</div></div>`;
+    }).join('');
+    const tot = vals.reduce((a, v) => a + v.gen, 0), eur = vals.reduce((a, v) => a + v.eur, 0);
+    el.querySelector('.sdt').textContent = `${days.length} dagen: ${fmt(tot)} kWh · € ${eur.toLocaleString('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} bespaard`;
+    el.querySelector('.sdn').textContent = this._solarCfg()?.energy_stat ? '' : 'opwek geschat uit zon en bewolking';
   }
 
   _fmt(cd) {
@@ -865,16 +926,31 @@ class Huis3dCard extends HTMLElement {
       this._scene?.setSolar(w / peak);
       const hero = root.querySelector('.solarhero');
       if (hero) {
-        hero.querySelector('.gval .v').textContent = nf(w / 1000, 2);
-        hero.querySelector('.arc').style.strokeDasharray = `${Math.min(100, (w / peak) * 100)} 100`;
-        hero.querySelector('.gl').textContent = sn.estimate ? 'schatting bij heldere lucht' : `${Math.round((w / peak) * 100)}% van piekvermogen`;
+        let hw = w;
+        if (sn.estimate) {
+          const cc = Number(this._st(sn.o.weather || this._wxCfg?.().weather)?.attributes.cloud_coverage), gv = Number(this._st(c.pages?.find((p) => p.type === 'energy')?.power)?.state);
+          hw = Math.max(w * cloudFactor(cc), !isNaN(gv) && gv < 0 ? -gv : 0);
+        }
+        hero.querySelector('.gval .v').textContent = nf(hw / 1000, 2);
+        hero.querySelector('.arc').style.strokeDasharray = `${Math.min(100, (hw / peak) * 100)} 100`;
+        hero.querySelector('.gl').textContent = sn.estimate ? (hw > 0 ? 'schatting met bewolking' : 'geen opwek') : `${Math.round((w / peak) * 100)}% van piekvermogen`;
+        this._drawDays();
       }
     }
   }
 
   async _loadHistory(sc) {
     const id = sc?.power_entity;
-    if (!id || !this._st(id)) { const o = this._solarCfg(); if (o) this._drawSpark(daySeries(this._now(), o), true); return; }
+    if (!id || !this._st(id)) {
+      const o = this._solarCfg(); if (!o) return;
+      const clr = daySeries(this._now(), o), td = this._sdays?.today;
+      if (td && td.pts.length) {
+        // gemeten bewolking tot nu, daarna de huidige bewolking als verwachting
+        const cc = Number(this._st(o.weather || this._wxCfg?.().weather)?.attributes.cloud_coverage), last = td.pts[td.pts.length - 1][0];
+        this._drawSpark([...td.pts.map((p) => [p[0], p[1]]), ...clr.filter((p) => p[0] > last).map((p) => [p[0], p[1] * cloudFactor(cc)])], true, clr);
+      } else this._drawSpark(clr, true);
+      return;
+    }
     const now = Date.now();
     const cached = this._history[id];
     let pts = cached && now - cached.ts < 5 * 60e3 ? cached.pts : null;
@@ -894,11 +970,14 @@ class Huis3dCard extends HTMLElement {
     this._drawSpark(pts);
   }
 
-  _drawSpark(pts, estimate) {
+  _drawSpark(pts, estimate, clear) {
     const el = this.shadowRoot.querySelector('.spark'); if (!el) return;
     const d0 = this._now(); d0.setHours(6, 0, 0, 0); const t0 = d0.getTime(), t1 = t0 + 15 * 3600e3;
-    el.querySelector('.sl span').textContent = estimate ? 'Vandaag, heldere lucht' : 'Vandaag';
-    const max = Math.max(1, ...pts.map((p) => p[1]));
+    el.querySelector('.sl span').textContent = estimate ? (clear ? 'Vandaag, geschat' : 'Vandaag, heldere lucht') : 'Vandaag';
+    const max = Math.max(1, ...pts.map((p) => p[1]), ...(clear || []).map((p) => p[1]));
+    const X0 = (t) => ((t - t0) / (t1 - t0)) * 300, Y0 = (v) => 76 - (v / max) * 70;
+    const cl = (clear || []).filter((p) => p[0] >= t0 && p[0] <= t1);
+    el.querySelector('.clrl')?.setAttribute('d', cl.length > 1 ? cl.map((p, i) => `${i ? 'L' : 'M'}${X0(p[0]).toFixed(1)} ${Y0(p[1]).toFixed(1)}`).join(' ') : '');
     const X = (t) => ((t - t0) / (t1 - t0)) * 300, Y = (v) => 76 - (v / max) * 70;
     const ps = pts.filter((p) => p[0] >= t0 && p[0] <= t1);
     if (ps.length < 2) { el.querySelector('.line').setAttribute('d', ''); el.querySelector('.area').setAttribute('d', ''); el.querySelector('.peak').textContent = 'nog geen data'; return; }
@@ -906,7 +985,8 @@ class Huis3dCard extends HTMLElement {
     el.querySelector('.line').setAttribute('d', line);
     el.querySelector('.area').setAttribute('d', `${line} L${X(ps[ps.length - 1][0]).toFixed(1)} 80 L${X(ps[0][0]).toFixed(1)} 80 Z`);
     const nx = X(+this._now()); const nl = el.querySelector('.now'); nl.setAttribute('x1', nx); nl.setAttribute('x2', nx);
-    el.querySelector('.peak').textContent = `piek ${nf(max / 1000, 2)} kW`;
+    const pk = Math.max(...ps.map((p) => p[1]));
+    el.querySelector('.peak').textContent = `piek ${nf(pk / 1000, 2)} kW${clear ? ` · helder ${nf(max / 1000, 2)}` : ''}`;
   }
 
   // ---------- stroomkabels in 3D: groen = zonnepanelen, geel = net ----------
@@ -1000,7 +1080,7 @@ class Huis3dCard extends HTMLElement {
     r.querySelectorAll('.date').forEach((e) => { e.textContent = d.toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' }); });
     if (this._pageObj && this._hass) this._pageObj.update();
     const s = this._config?.slides[this._slide];
-    if (s?.solar) this._loadHistory(s.solar);
+    if (s?.solar) { this._loadHistory(s.solar); this._loadSolarDays(); }
   }
 }
 
@@ -1102,6 +1182,25 @@ nav button.active { color:#fff; background: rgba(255,255,255,.12); box-shadow: 0
 .spark .line { fill:none; stroke:#ffc857; stroke-width:2; vector-effect: non-scaling-stroke; }
 .spark .now { stroke: rgba(255,255,255,.35); stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
 .axis { display:flex; justify-content:space-between; font-size:10.5px; opacity:.5; margin-top:3px; }
+.spark .clrl { fill:none; stroke: rgba(255,200,87,.45); stroke-width:1.2; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+.solarhero { flex-wrap:wrap; justify-content:center; box-sizing:border-box; width:100%; max-width:560px; row-gap:10px; column-gap:16px; }
+.solarhero .spark { flex:1 1 220px; width:auto; min-width:0; } .solarhero .spark svg { width:100%; }
+@media (max-height: 900px) { .solarhero .gauge { width:150px; height:94px; } .solarhero .gauge svg { width:150px; height:82px; } .sdb { height:84px; } .solarhero { padding:12px 16px; } }
+.sdays { flex: 1 0 100%; border-top:1px solid rgba(255,255,255,.08); padding-top:10px; }
+.sdb { display:flex; gap:6px; height:104px; align-items:stretch; }
+.sdc { flex:1; display:flex; flex-direction:column; align-items:center; min-width:0; }
+.sdv { font-size:10.5px; font-variant-numeric: tabular-nums; opacity:.8; height:14px; }
+.sdbar { position:relative; flex:1; width:100%; max-width:30px; border-radius:6px 6px 3px 3px; background: rgba(255,255,255,.05); overflow:hidden; }
+.sdbar i { position:absolute; left:0; right:0; bottom:0; display:block; }
+.sdbar .clr { border-top:1px dashed rgba(255,200,87,.45); background:none; }
+.sdbar .self { background: linear-gradient(#ffc857, rgba(255,200,87,.55)); border-radius:4px 4px 0 0; box-shadow: 0 0 10px rgba(255,200,87,.35); }
+.sdbar .exp { background:#fff1c9; }
+.sdc.tod .sdbar { box-shadow: inset 0 0 0 1px rgba(255,255,255,.25); }
+.sdc.tod .sdd { color:#ffc857; opacity:1; }
+.sdd { font-size:10.5px; opacity:.55; margin-top:4px; text-transform:lowercase; }
+.sdays .lg { display:flex; align-items:center; gap:6px; font-size:10.5px; opacity:.6; margin-top:6px; }
+.sdays .lg i { width:9px; height:9px; border-radius:2px; display:inline-block; } .sdays .lg .lself { background:#ffc857; } .sdays .lg .lexp { background:#fff1c9; margin-left:8px; }
+.sdn { margin-left:auto; }
 .navs { display:flex; gap:8px; align-items:center; pointer-events:auto; }
 .pres { display:flex; align-items:center; gap:10px; margin-left:6px; }
 .pav { display:flex; gap:10px; } .pav:empty { display:none; }
@@ -1251,7 +1350,7 @@ nav.io.off { display:none; }
   nav button { padding:8px 10px; font-size:13px; }
   .col { justify-content:flex-start; gap:10px; }
   .card { padding:12px; gap:10px; } .card .v { font-size:19px; } .card .ic { width:32px; height:32px; }
-  .hero { justify-content:stretch; align-items:stretch; } .solarhero { flex-direction:column; width:100%; gap:12px; } .spark, .spark svg { width:100%; }
+  .hero { justify-content:stretch; align-items:stretch; } .solarhero { flex-direction:column; width:100%; gap:12px; } .spark, .spark svg { width:100%; } .solarhero { max-width:none; } .sdn { display:none; }
   .row { display:grid; grid-template-columns:1fr 1fr; } .row .card { max-width:none; }
   .hint { display:none; }
   .navs { flex-wrap:nowrap; gap:6px; } nav button > span:not(.orb) { display:none; } nav button { padding:8px 11px; } .pres, .pav { gap:7px; } .pav1, .rotb, .sunb { width:34px; height:34px; }
