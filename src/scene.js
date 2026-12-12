@@ -52,6 +52,7 @@ export class HouseScene {
     c.enableDamping = true; c.dampingFactor = 0.08; c.minDistance = 14; c.maxDistance = 80;
     c.maxPolarAngle = Math.PI * 0.47; c.enablePan = false; c.autoRotateSpeed = 0.35;
     c.addEventListener('start', () => { this._userTs = performance.now(); c.autoRotate = false; });
+    c.addEventListener('change', () => { if (this._userTs && performance.now() - this._userTs < 3000) this._userTs = performance.now(); });
 
     const pm = new THREE.PMREMGenerator(r);
     this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose();
@@ -365,12 +366,27 @@ export class HouseScene {
     this.renderOnce();
   }
 
-  start() {
-    if (this._running) return; this._running = true;
-    const loop = (t) => { if (!this._running) return; this._raf = requestAnimationFrame(loop); this._tick(t); };
+  // start/stop = of de kaart de animatie wil; hold = tijdelijk stil (niemand kijkt of ander venster)
+  start() { this._want = true; this._sync(); }
+  stop() { this._want = false; this._sync(); }
+  hold(on) { if (!!on === !!this._held) return; this._held = !!on; this._sync(); if (on) this.renderOnce(); }
+  get held() { return !!this._held; }
+  _sync() {
+    const run = this._want && !this._held;
+    if (run === this._running) return;
+    this._running = run;
+    if (!run) { cancelAnimationFrame(this._raf); return; }
+    this._lt = 0; this._lf = 0;
+    const loop = (t) => {
+      if (!this._running) return; this._raf = requestAnimationFrame(loop);
+      // beeldsnelheid begrenzen: 60 bij slepen/draaien met de hand, 30 bij beweging, 12 als alles rustig is
+      const user = this._userTs && t - this._userTs < 1500, busy = this._anim || this.controls.autoRotate || this.fx?.rain?.visible || this.fire;
+      const fps = user ? 60 : busy ? 30 : 12;
+      if (this._lf && t - this._lf < 1000 / fps - 2) return;
+      this._lf = t; this._tick(t);
+    };
     this._raf = requestAnimationFrame(loop);
   }
-  stop() { this._running = false; cancelAnimationFrame(this._raf); }
 
   _tick(t) {
     if (this._anim) {

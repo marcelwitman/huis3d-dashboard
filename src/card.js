@@ -8,7 +8,7 @@ import { IdleScreen, IDLE_STYLE } from './idle.js';
 import { loadSolarDays, loadPrices, todayBalance, daySaved, cloudFactor } from './solarstats.js';
 import { makePage, PAGE_STYLE, ico, wx, windInfo, WX_NL as WXN, BFT, dirName, sunTimes } from './pages.js';
 
-const VERSION = '4.6.0';
+const VERSION = '4.7.0';
 
 // Eenvoudige lijn-iconen (fallback als ha-icon niet beschikbaar is of geen mdi: is opgegeven)
 const ICONS = {
@@ -249,6 +249,7 @@ class Huis3dCard extends HTMLElement {
     else this._scene?.start();
     this._clock = setInterval(() => this._tickClock(), 15000);
     this._idle.start();
+    this._startRest();
     if (!this._onFit) this._onFit = () => this._fit();
     window.addEventListener('resize', this._onFit); window.visualViewport?.addEventListener('resize', this._onFit);
     this._fit(); setTimeout(this._onFit, 300); setTimeout(this._onFit, 1500);
@@ -260,6 +261,7 @@ class Huis3dCard extends HTMLElement {
     this._pageObj?.destroy(); this._pageObj = null;
     clearInterval(this._clock);
     this._idle.stop();
+    this._stopRest();
     if (this._onFit) { window.removeEventListener('resize', this._onFit); window.visualViewport?.removeEventListener('resize', this._onFit); }
   }
 
@@ -921,6 +923,7 @@ class Huis3dCard extends HTMLElement {
     this._scene?.setRoomLights(lv);
     if (c.fireplace?.entity) this._scene?.setFire(this._st(c.fireplace.entity)?.state === 'on');
     this._updateLabels();
+    if (this._scene?.held && Date.now() - (this._heldDraw || 0) > 10e3) { this._heldDraw = Date.now(); this._scene.renderOnce(); }
     // zonnepanelen
     const sn = this._solarNow();
     if (sn) {
@@ -1067,6 +1070,26 @@ class Huis3dCard extends HTMLElement {
     el.querySelector('small').textContent = name;
     el.dataset.tone = tone || cd.tone || '';
   }
+
+  // 3D stilzetten als niemand kijkt: na een paar minuten zonder muis/aanraking/toets, of als het venster niet actief is.
+  // Bewegen, tikken of terug naar het venster zet hem direct weer aan. Scheelt warmte en fans op laptops.
+  _startRest() {
+    if (this._rest) return;
+    const mins = Number(this._config?.rest_after_minutes ?? 3);
+    const act = () => {
+      this._lastAct = Date.now();
+      if (this._scene?.held && document.visibilityState !== 'hidden' && (document.hasFocus?.() ?? true)) this._scene.hold(false);
+    };
+    const away = () => this._scene?.hold(true);
+    const vis = () => (document.visibilityState === 'hidden' ? away() : act());
+    const ev = ['pointermove', 'pointerdown', 'touchstart', 'keydown', 'wheel', 'focus'];
+    ev.forEach((e) => window.addEventListener(e, act, { passive: true, capture: true }));
+    window.addEventListener('blur', away); document.addEventListener('visibilitychange', vis);
+    this._lastAct = Date.now();
+    const iv = mins > 0 ? setInterval(() => { if (Date.now() - this._lastAct > mins * 60e3) away(); }, 10e3) : null;
+    this._rest = () => { ev.forEach((e) => window.removeEventListener(e, act, { capture: true })); window.removeEventListener('blur', away); document.removeEventListener('visibilitychange', vis); clearInterval(iv); };
+  }
+  _stopRest() { this._rest?.(); this._rest = null; this._scene?.hold(false); }
 
   _moreInfo(entityId) {
     const ev = new Event('hass-more-info', { bubbles: true, composed: true });
