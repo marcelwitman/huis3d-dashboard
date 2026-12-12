@@ -4,6 +4,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { buildHouse, BOUNDS, ROOMS } from './house.js';
+import { Smoke } from './smoke.js';
 import { WeatherFX } from './weatherfx.js';
 
 function rnd(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
@@ -60,6 +61,8 @@ export class HouseScene {
     this._buildSky();
     try { this.fx = new WeatherFX(this.scene, this.world, BOUNDS, this.house.trees); } catch (e) { this.fx = null; }
     this.wx = { clouds: 0, rain: 0, fog: 0 };
+    try { this.smoke = this.house.chimneyTop ? new Smoke(this.world, this.house.chimneyTop) : null; } catch (e) { this.smoke = null; }
+    this.fire = false;
     this._buildFlows();
     this.setNight(false);
     this.setView('house', true);
@@ -227,6 +230,11 @@ export class HouseScene {
     }
   }
 
+  // houtkachel: rook uit de pijp en vuur in de kachel
+  setFire(on) {
+    on = !!on; if (on === this.fire) return; this.fire = on; this.smoke?.set(on);
+    const F = this.house?.interior?.fire; if (F) F.mat.color.setHex(on ? 0xffa040 : 0x2a2522);
+  }
   // opengewerkte weergave aan/uit
   setInterior(on) {
     this.interior = !!on;
@@ -306,6 +314,8 @@ export class HouseScene {
     const dt = this._lt ? Math.min(0.1, (t - this._lt) / 1000) : 0; this._lt = t;
     for (const f of Object.values(this.flows || {})) if (f.g.visible) f.tex.offset.x -= f.speed * dt;
     this.fx?.tick(t, dt, this.night);
+    this.smoke?.tick(t, dt, this.fx?.cur.wind || 0, this.fx?.s.windDir ?? 250, this.night, this.interior);
+    { const F = this.house?.interior?.fire; if (F) { const fl = this.fire ? 0.8 + 0.15 * Math.sin(t / 90) + 0.1 * Math.sin(t / 37 + 1) : 0; F.mat.emissiveIntensity = 1.8 * fl; F.light.intensity = fl * (this.night ? 1.8 : 0.9); } }
     // rolgordijnen woonkamer: 's avonds rustig dicht, overdag weer half open
     const bt = this._blindTarget ?? 0, bk = this._blindK ?? 0;
     if (Math.abs(bt - bk) > 0.001 || this._blindK == null) { this._blindK = this._blindK == null ? bt : bk + Math.sign(bt - bk) * Math.min(Math.abs(bt - bk), dt * 0.25); this.house.setBlinds?.(this._blindK); }

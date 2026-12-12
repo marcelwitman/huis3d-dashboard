@@ -588,6 +588,7 @@ class Huis3dCard extends HTMLElement {
       el.addEventListener('click', () => {
         const pi = cd.page ? this._config.pages.findIndex((p) => p.type === cd.page) : -1;
         const si = cd.source === 'solar_now' ? this._config.slides.findIndex((x) => x.solar) : -1;
+        if (cd.toggle && cd.entity) { this._hass.callService('homeassistant', 'toggle', { entity_id: cd.entity }); return; }
         if (si >= 0) this._go(si); else if (pi >= 0) this._goPage(pi); else if (cd.entity) this._moreInfo(cd.entity);
       });
     });
@@ -783,6 +784,7 @@ class Huis3dCard extends HTMLElement {
       lv[room] = best;
     }
     this._scene?.setRoomLights(lv);
+    if (c.fireplace?.entity) this._scene?.setFire(this._st(c.fireplace.entity)?.state === 'on');
     this._updateLabels();
     // zonnepanelen
     const sn = this._solarNow();
@@ -905,6 +907,7 @@ class Huis3dCard extends HTMLElement {
       else if (cd.warn_above != null && f.raw != null && f.raw > cd.warn_above) tone = 'hot';
       const st = this._st(cd.entity);
       if (st && /^binary_sensor\./.test(cd.entity) && st.state === 'on') tone = 'alert';
+      if (st && cd.states) { const on = st.state === 'on'; v = cd.states[on ? 1 : 0] ?? v; tone = on ? (cd.tone_on || 'hot') : 'dim'; }
     }
     el.querySelector('b').textContent = v;
     el.querySelector('small').textContent = name;

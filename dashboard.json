@@ -373,6 +373,18 @@
           "position": "bottom"
         },
         {
+          "entity": "input_boolean.houtkachel_brandt",
+          "name": "Houtkachel",
+          "icon": "flame",
+          "toggle": true,
+          "states": [
+            "Uit",
+            "Brandt"
+          ],
+          "tone_on": "hot",
+          "position": "bottom"
+        },
+        {
           "entity": "sensor.keuken_wasmachine_vermogen",
           "name": "Wasmachine draait",
           "icon": "wash",
@@ -476,5 +488,8 @@
         }
       ]
     }
-  ]
+  ],
+  "fireplace": {
+    "entity": "input_boolean.houtkachel_brandt"
+  }
 }

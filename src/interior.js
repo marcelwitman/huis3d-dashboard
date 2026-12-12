@@ -77,7 +77,8 @@ export function buildInterior(H, D) {
   cyl(0.015, 0.015, 1.5, 0.45, 0.85, 3.2, m.black); cyl(0.16, 0.22, 0.26, 0.45, 1.65, 3.2, shade('woonkamer')); cyl(0.16, 0.16, 0.03, 0.45, 0.11, 3.2, m.black);
   // houtkachel voor, met rookkanaal
   box(0.55, 0.6, 0.45, 4.25, 0.45, 0.55, m.black); cyl(0.07, 0.07, 2.0, 4.25, 1.75, 0.55, m.black);
-  { const fire = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.2), new THREE.MeshStandardMaterial({ color: 0xffa040, emissive: 0xff7a1a, emissiveIntensity: 1.8 })); fire.position.set(4.25, 0.42, 0.785); IN.add(fire); }
+  const fire = { mat: new THREE.MeshStandardMaterial({ color: 0x2a2522, emissive: 0xff7a1a, emissiveIntensity: 0 }), light: new THREE.PointLight(0xff8a3a, 0, 3.5, 2) };
+  { const o = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.2), fire.mat); o.position.set(4.25, 0.42, 0.785); IN.add(o); fire.light.position.set(4.25, 0.5, 1.0); IN.add(fire.light); }
   box(0.9, 0.06, 0.55, 4.25, 0.13, 0.55, m.stone, IN, false);
   // tv-meubel tegen de voorgevel
   box(1.5, 0.42, 0.38, 1.8, 0.32, 0.35, m.wood); box(1.1, 0.62, 0.04, 1.8, 0.95, 0.25, m.screen);
@@ -146,5 +147,5 @@ export function buildInterior(H, D) {
   cyl(0.1, 0.1, 0.04, 3.0, F1 + 2.35, 3.7, shade('overloop'));
 
   IN.visible = false;
-  return { group: IN, lamps };
+  return { group: IN, lamps, fire };
 }
