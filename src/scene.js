@@ -16,6 +16,11 @@ function grassTex() {
 }
 
 const SCALE = 1.5; // maquette iets opgeschaald zodat camera en schaduwen goed passen
+const CENTER = [((BOUNDS.x0 + BOUNDS.x1) / 2) * SCALE, 0, ((BOUNDS.z0 + BOUNDS.z1) / 2) * SCALE]; // midden van de sokkel (wereld)
+const smooth = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+const lerp = (a, b, k) => a + (b - a) * k;
+// richting naar de zon: azimut vanaf noord (straat = -z), hoogte in graden
+const sunDir = (az, alt) => { const a = (az * Math.PI) / 180, e = (alt * Math.PI) / 180; return new THREE.Vector3(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)); };
 
 // Camera-standpunten (wereld, na schaal). Straat = noord (-z), tuin = zuid (+z), panelen op het westen (-x).
 const VIEWS = {
@@ -24,6 +29,7 @@ const VIEWS = {
   street: { pos: [19.5, 13.5, -31.5], target: [0, 4.2, -3] }, // straatzijde
   solar: { pos: [-38, 32, 6], target: [0, 4.2, -2.5] },     // zonnedak (westelijk dakvlak)
   top: { pos: [2, 46, 10], target: [0, 0, 0] },
+  sun: { pos: [-10, 40, -50], target: [0, 3, 3] },          // vanaf de straat, met de zonneboog om het huis
   interior: { pos: [27, 27, 17], target: [-0.6, 2.2, -0.8] },   // opengewerkt, van oost/zuidoost
 };
 
@@ -53,9 +59,11 @@ export class HouseScene {
 
     this.hemi = new THREE.HemisphereLight(0xdfe8ff, 0x4a3a28, 1.1); this.scene.add(this.hemi);
     const s = this.sun = new THREE.DirectionalLight(0xfff0d8, 2.4);
-    s.position.set(14, 30, 22); s.castShadow = true; s.shadow.mapSize.set(2048, 2048);
-    Object.assign(s.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22, near: 1, far: 100 });
-    s.shadow.bias = -0.0004; s.shadow.normalBias = 0.03; this.scene.add(s); this.scene.add(s.target);
+    // schaduwkaart: 4096 op een computer, 2048 op telefoon/tablet; het schaduwvak sluit precies om de sokkel
+    const coarse = !!(window.matchMedia && matchMedia('(pointer:coarse)').matches);
+    s.position.set(14, 30, 22); s.castShadow = true; s.shadow.mapSize.setScalar(Math.min(coarse ? 2048 : 4096, r.capabilities.maxTextureSize || 4096));
+    Object.assign(s.shadow.camera, { left: -18, right: 18, top: 18, bottom: -18, near: 1, far: 110 });
+    s.shadow.bias = -0.0002; s.shadow.normalBias = 0.045; s.target.position.set(...CENTER); this.scene.add(s); this.scene.add(s.target);
 
     this._buildWorld();
     this._buildSky();
@@ -64,6 +72,7 @@ export class HouseScene {
     try { this.smoke = this.house.chimneyTop ? new Smoke(this.world, this.house.chimneyTop) : null; } catch (e) { this.smoke = null; }
     this.fire = false;
     this._buildFlows();
+    this._buildSunViz();
     this.setNight(false);
     this.setView('house', true);
     this._ro = new ResizeObserver(() => this.resize()); this._ro.observe(container); this.resize();
@@ -119,7 +128,7 @@ export class HouseScene {
     this._lastSky = [sun, moon];
     if (!this.sunSprite) return;
     const w = this.wx || {}, sv = !!sun && sun.alt > -1 && (w.clouds || 0) < 0.6 && (w.fog || 0) < 0.4 && Math.max(w.rain || 0, w.snow || 0, w.hail || 0) < 0.2;
-    this.sunSprite.visible = sv; if (sv) this.sunSprite.position.copy(this._skyPos(sun.az, sun.alt));
+    this.sunSprite.visible = sv && !this.sunViz?.visible; if (sv) this.sunSprite.position.copy(this._skyPos(sun.az, sun.alt));
     const mv = !!moon && moon.alt > 0 && (this.night || (sun && sun.alt < 12));
     this.moonSprite.visible = this.moonGlow.visible = mv;
     if (mv) {
@@ -201,18 +210,80 @@ export class HouseScene {
   setWeather(w) { this.wx = { ...this.wx, ...w }; this.fx?.set(w); this._applyWx(); if (this._lastSky) this.setSky(...this._lastSky); }
   _applyWx() {
     if (this.night) return;
-    const w = this.wx || {}, dim = (1 - 0.65 * (w.clouds || 0)) * (1 - 0.4 * (w.fog || 0)) * (1 - 0.25 * Math.max(w.rain || 0, w.snow || 0));
-    this.sun.intensity = 2.4 * dim * (w.sunny ? 1.15 : 1);
-    this.hemi.intensity = 1.1 * (1 - 0.15 * (w.clouds || 0)); this.hemi.color.set((w.clouds || 0) > 0.5 ? 0xc9d0da : 0xdfe8ff);
+    // met de tijdschuif open rekenen we met heldere lucht, anders zie je in juni de bewolking van vandaag
+    const w = this.clearSky ? {} : (this.wx || {}), dim = (1 - 0.65 * (w.clouds || 0)) * (1 - 0.4 * (w.fog || 0)) * (1 - 0.25 * Math.max(w.rain || 0, w.snow || 0));
+    // zonhoogte: laag = zwak, warm oranje licht en een paarsige lucht; hoog = fel wit licht
+    const alt = this._alt ?? 35, k = smooth(-1, 10, alt), hi = smooth(1, 32, alt);
+    this.sun.intensity = 2.6 * k * lerp(0.55, 1, hi) * dim * (w.sunny ? 1.15 : 1);
+    this.sun.color.setRGB(1, lerp(0.52, 0.94, hi), lerp(0.28, 0.85, hi));
+    this.hemi.intensity = lerp(0.42, 1.1, smooth(-4, 26, alt)) * (1 - 0.15 * (w.clouds || 0));
+    if ((w.clouds || 0) > 0.5) this.hemi.color.set(0xc9d0da); else this.hemi.color.setRGB(lerp(0.66, 0.87, hi), lerp(0.6, 0.91, hi), lerp(0.74, 1, hi));
+    this.scene.environmentIntensity = lerp(0.2, 0.45, hi);
+    this.renderer.toneMappingExposure = lerp(1.2, 1.05, hi);
     if (this.sunSprite) this.sunSprite.material.opacity = 1 - 0.85 * (w.clouds || 0);
   }
 
   // Zon op de echte plek zetten (azimut vanaf noord, hoogte in graden)
+  // Geen ondergrens meer: de lage winterzon geeft ook in het model lange schaduwen.
   setSunPosition(az, alt) {
     if (az == null || alt == null) return;
-    const a = (az * Math.PI) / 180, e = (Math.max(alt, 8) * Math.PI) / 180;
-    const v = new THREE.Vector3(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e));
-    this.sun.position.copy(v.multiplyScalar(45));
+    this._az = az; this._alt = alt;
+    if (!this.night) {
+      this.sun.position.copy(this.sun.target.position).addScaledVector(sunDir(az, Math.max(alt, 0.7)), 45);
+      this._applyWx();
+    }
+    this._placeSunViz();
+  }
+
+  // ---------- zonneboog (bij de tijdschuif) en windrichtingen op de sokkel ----------
+  _buildSunViz() {
+    this._pathR = 21;
+    const g = this.sunViz = new THREE.Group(); g.visible = false; this.scene.add(g);
+    this._pathG = new THREE.Group(); g.add(this._pathG);
+    this._dotGeo = new THREE.SphereGeometry(0.14, 8, 6); this._hourGeo = new THREE.SphereGeometry(0.3, 12, 8);
+    this._dotMat = new THREE.MeshBasicMaterial({ color: 0xffc670, transparent: true, opacity: 0.7, toneMapped: false });
+    this._hourMat = new THREE.MeshBasicMaterial({ color: 0xffdca0, transparent: true, opacity: 0.95, toneMapped: false });
+    this._disc = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), new THREE.MeshBasicMaterial({ color: 0xfff1d0, toneMapped: false })); g.add(this._disc);
+    { const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: this._glowTex('rgba(255,236,170,1)', 'rgba(255,190,90,.3)'), transparent: true, depthWrite: false, toneMapped: false })); gl.scale.set(8, 8, 1); this._disc.add(gl); }
+    // N/O/Z/W op de zijkanten van de sokkel (straat = noord)
+    const b = BOUNDS, cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
+    const letter = (ch, arrow) => {
+      const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
+      x.fillStyle = 'rgba(70,78,92,.85)'; x.font = '700 150px system-ui,-apple-system,Segoe UI,Roboto,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.fillText(ch, 128, arrow ? 150 : 134);
+      if (arrow) { x.beginPath(); x.moveTo(128, 8); x.lineTo(166, 62); x.lineTo(90, 62); x.closePath(); x.fillStyle = '#e0a02a'; x.fill(); }
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+    };
+    const mk = (ch, arrow, x, z, ry) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.95), new THREE.MeshBasicMaterial({ map: letter(ch, arrow), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+      m.position.set(x, -0.83, z); m.rotation.y = ry; this.world.add(m);
+    };
+    mk('N', true, cx, b.z0 - 0.9 - 0.012, Math.PI); mk('Z', false, cx, b.z1 + 0.9 + 0.012, 0);
+    mk('O', false, b.x1 + 0.9 + 0.012, cz, Math.PI / 2); mk('W', false, b.x0 - 0.9 - 0.012, cz, -Math.PI / 2);
+  }
+  _placeSunViz() {
+    if (!this._disc) return;
+    const alt = this._alt ?? 35, p = new THREE.Vector3(...CENTER).addScaledVector(sunDir(this._az ?? 180, alt), this._pathR);
+    this._disc.position.copy(p); this._disc.visible = alt > -1;
+    const hi = smooth(0, 20, alt); this._disc.material.color.setRGB(1, 0.62 + 0.36 * hi, 0.35 + 0.55 * hi);
+  }
+  // punten: [[az, alt, heelUur], ...] voor één dag
+  setSunPath(pts) {
+    const G = this._pathG; if (!G) return;
+    while (G.children.length) G.remove(G.children[0]);
+    const C = new THREE.Vector3(...CENTER);
+    for (const [az, alt, hour] of pts || []) {
+      if (alt < -0.5) continue;
+      const m = new THREE.Mesh(hour ? this._hourGeo : this._dotGeo, hour ? this._hourMat : this._dotMat);
+      m.position.copy(C).addScaledVector(sunDir(az, alt), this._pathR); G.add(m);
+    }
+  }
+  // tijdschuif open: boog tonen, de decoratieve zon aan de koepel verbergen en met heldere lucht rekenen
+  setSunViz(on) {
+    on = !!on; if (!this.sunViz) return;
+    this.sunViz.visible = on; this.clearSky = on;
+    if (this._lastSky) this.setSky(...this._lastSky);
+    if (!this.night) this._applyWx();
   }
 
   // levels: { ruimte|tuin|voordeur: 0..1 }

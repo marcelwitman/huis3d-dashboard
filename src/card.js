@@ -294,14 +294,19 @@ class Huis3dCard extends HTMLElement {
             </div>
             <div class="navs"><nav>${c.slides.map((s, i) => `<button data-i="${i}">${s.icon && !String(s.icon).startsWith('mdi:') ? svg(s.icon) : (s.icon ? `<ha-icon icon="${esc(s.icon)}"></ha-icon>` : '')}<span>${esc(s.name || 'Slide ' + (i + 1))}</span></button>`).join('')}</nav>
             <nav class="io"><button data-io="0" class="active">${svg('home')}<span>Buiten</span></button><button data-io="1">${svg('door')}<span>Binnen</span></button></nav>
-            <div class="pres"><span class="pav"></span><button class="rotb" title="Huis laten draaien of stilzetten"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="12" rx="9.5" ry="4" opacity=".45"/><path d="M12 4.5l5 2.7v5.6l-5 2.7-5-2.7V7.2z"/><path d="M7 7.2l5 2.7 5-2.7 M12 9.9v5.6"/></svg></button></div></div>
+            <div class="pres"><span class="pav"></span><button class="rotb" title="Huis laten draaien of stilzetten"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="12" rx="9.5" ry="4" opacity=".45"/><path d="M12 4.5l5 2.7v5.6l-5 2.7-5-2.7V7.2z"/><path d="M7 7.2l5 2.7 5-2.7 M12 9.9v5.6"/></svg></button><button class="sunb" title="Zonnestand en schaduw door de dag"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg></button></div></div>
             <div class="clock"><div class="time"></div><div class="date"></div></div>
           </header>
           <aside class="col left"></aside>
           <aside class="col right"></aside>
           <section class="hero"></section>
           <footer class="row bottom"></footer>
-          
+        </div>
+        <div class="sunpanel glass" hidden>
+          <div class="sph"><span class="spr"></span><button class="spx" title="Sluiten">×</button></div>
+          <div class="spd"><button data-d="0">Vandaag</button><button data-d="3-20">20 mrt</button><button data-d="6-21">21 jun</button><button data-d="9-22">22 sep</button><button data-d="12-21">21 dec</button></div>
+          <div class="spt"><span class="sprise"></span><input type="range" min="0" max="1439" step="1" aria-label="Tijd van de dag"><span class="spset"></span></div>
+          <div class="spb"><button class="spplay">▶ Dag afspelen</button><button class="spnow">Nu</button></div>
         </div>
         </div>
         <div class="page dash"></div>
@@ -312,6 +317,7 @@ class Huis3dCard extends HTMLElement {
     root.querySelectorAll('nav.io button').forEach((b) => b.addEventListener('click', () => this._setInside(b.dataset.io === '1')));
     root.querySelectorAll('.rail .rb, .rail .rlogo').forEach((b) => b.addEventListener('click', () => this._goPage(+b.dataset.p)));
     root.querySelector('.rotb').addEventListener('click', () => this._setRotate(!this._rotate));
+    this._bindSun();
     this._buildLabels();
     // swipe tussen slides op de kaartjes-laag
     let sx = null;
@@ -410,6 +416,80 @@ class Huis3dCard extends HTMLElement {
       return `<button class="pav1" data-e="${esc(id)}" title="${esc(name)} is thuis"${a.entity_picture ? ` style="background-image:url(&quot;${esc(a.entity_picture)}&quot;)"` : ''}>${a.entity_picture ? '' : esc(name.charAt(0).toUpperCase())}</button>`;
     }).join('');
     box.querySelectorAll('.pav1').forEach((b) => b.addEventListener('click', () => this._moreInfo(b.dataset.e)));
+  }
+
+  // ---------- zonnestand: echte tijd of de tijdschuif ----------
+  _sunLL() { const o = this._solarCfg(); return o ? { lat: o.lat, lon: o.lon } : { lat: this._hass?.config?.latitude ?? 52.62, lon: this._hass?.config?.longitude ?? 4.63 }; }
+  _sunDay() { if (this._sunT) return this._sunT.day; const m = new Date(this._now()); m.setHours(0, 0, 0, 0); return +m; }
+  _sunTime() { return this._sunT ? new Date(this._sunT.day + this._sunT.min * 6e4) : this._now(); }
+  _sunRiseSet(day) {
+    const { lat, lon } = this._sunLL(); let rise = null, set = null, prev = sunPos(new Date(day), lat, lon).alt;
+    for (let m = 2; m <= 1440; m += 2) { const a = sunPos(new Date(day + m * 6e4), lat, lon).alt; if (prev < -0.833 && a >= -0.833 && rise == null) rise = m; if (prev >= -0.833 && a < -0.833) set = m; prev = a; }
+    return { rise, set };
+  }
+  _applySun() {
+    const c = this._config; if (!c || !this._hass) return;
+    const { lat, lon } = this._sunLL(), t = this._sunTime(), sp = sunPos(t, lat, lon), sun = this._st(c.sun_entity || 'sun.sun');
+    // live volgt dag/nacht sun.sun; met de schuif de berekende zon
+    const night = c.night === true || (c.night !== false && (this._sunT || !sun ? sp.alt < -0.833 : sun.state === 'below_horizon'));
+    if (night !== this._night) { this._night = night; this.shadowRoot.querySelector('.root')?.classList.toggle('night', night); }
+    if (this._scene && this._scene.night !== night) this._scene.setNight(night);
+    this._scene?.setSunPosition(sp.az, sp.alt);
+    this._scene?.setSky(sp, moonPos(t, lat, lon));
+    const day = this._sunDay(), key = day + '|' + lat;
+    if (this._pathKey !== key) {
+      this._pathKey = key; const pts = [];
+      for (let m = 0; m <= 1440; m += 10) { const p = sunPos(new Date(day + m * 6e4), lat, lon); pts.push([p.az, p.alt, m % 60 === 0]); }
+      this._scene?.setSunPath(pts); this._rs = this._sunRiseSet(day);
+    }
+    this._sunUI(sp, t);
+  }
+  _sunUI(sp, t) {
+    const P = this.shadowRoot.querySelector('.sunpanel'); if (!P || P.hidden) return;
+    const hm = (m) => m == null ? '—' : `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    const R = ['N', 'NNO', 'NO', 'ONO', 'O', 'OZO', 'ZO', 'ZZO', 'Z', 'ZZW', 'ZW', 'WZW', 'W', 'WNW', 'NW', 'NNW'];
+    const tm = t.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' }), dt = t.toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' });
+    const len = sp.alt > 0 ? 1 / Math.tan((Math.max(sp.alt, 0.5) * Math.PI) / 180) : null;
+    P.querySelector('.spr').innerHTML = sp.alt > -0.833
+      ? `<b>${tm}</b> · ${dt} · zon ${nf(Math.max(sp.alt, 0), 0)}° hoog uit het ${R[Math.round(sp.az / 22.5) % 16]}${len != null ? ` · schaduw ${len > 20 ? '> 20' : nf(len, 1)}× zo lang als hoog` : ''}`
+      : `<b>${tm}</b> · ${dt} · zon onder`;
+    P.querySelector('.sprise').textContent = '↑ ' + hm(this._rs?.rise);
+    P.querySelector('.spset').textContent = hm(this._rs?.set) + ' ↓';
+    const sl = P.querySelector('input'); if (this.shadowRoot.activeElement !== sl) sl.value = this._sunT ? this._sunT.min : t.getHours() * 60 + t.getMinutes();
+    P.querySelector('.spnow').classList.toggle('on', !this._sunT);
+    P.querySelectorAll('.spd button').forEach((b) => b.classList.toggle('on', b.dataset.d === (this._sunChip || '0')));
+  }
+  _toggleSun(on) {
+    const P = this.shadowRoot.querySelector('.sunpanel'); if (!P) return;
+    P.hidden = !on; this.shadowRoot.querySelector('.sunb')?.classList.toggle('on', on);
+    this._scene?.setSunViz(on);
+    this._scene?.setView(on ? 'sun' : this._inside ? 'interior' : this._viewOf(this._slide));
+    if (!on) { this._stopPlay(); this._sunT = null; this._sunChip = '0'; }
+    this._pathKey = null; this._applySun();
+  }
+  _stopPlay() { if (this._playRaf) cancelAnimationFrame(this._playRaf); this._playRaf = null; const b = this.shadowRoot.querySelector('.spplay'); if (b) b.textContent = '▶ Dag afspelen'; }
+  _playDay() {
+    if (this._playRaf) return this._stopPlay();
+    const day = this._sunDay(), rs = this._sunRiseSet(day), a = Math.max(0, (rs.rise ?? 360) - 25), b = Math.min(1439, (rs.set ?? 1080) + 25);
+    const D = 16000 * Math.sqrt((b - a) / 720), t0 = performance.now(), st = this._sunT && this._sunT.min > a && this._sunT.min < b - 5 ? (this._sunT.min - a) / (b - a) : 0;
+    this.shadowRoot.querySelector('.spplay').textContent = '❚❚ Pauze';
+    const step = (n) => { const k = Math.min(1, st + (n - t0) / D); this._sunT = { day, min: Math.round(a + (b - a) * k) }; this._applySun(); if (k < 1) this._playRaf = requestAnimationFrame(step); else this._stopPlay(); };
+    this._playRaf = requestAnimationFrame(step);
+  }
+  _bindSun() {
+    const R = this.shadowRoot, P = R.querySelector('.sunpanel'); if (!P) return;
+    R.querySelector('.sunb').addEventListener('click', () => this._toggleSun(P.hidden));
+    P.querySelector('.spx').addEventListener('click', () => this._toggleSun(false));
+    const sl = P.querySelector('input');
+    sl.addEventListener('input', () => { this._stopPlay(); this._sunT = { day: this._sunDay(), min: +sl.value }; this._applySun(); });
+    P.querySelectorAll('.spd button').forEach((b) => b.addEventListener('click', () => {
+      this._stopPlay(); const now = this._now(); let day;
+      if (b.dataset.d === '0') { const m = new Date(now); m.setHours(0, 0, 0, 0); day = +m; } else { const [M, D] = b.dataset.d.split('-').map(Number); day = +new Date(now.getFullYear(), M - 1, D); }
+      this._sunChip = b.dataset.d; this._sunT = { day, min: this._sunT ? this._sunT.min : now.getHours() * 60 + now.getMinutes() };
+      this._pathKey = null; this._applySun();
+    }));
+    P.querySelector('.spplay').addEventListener('click', () => this._playDay());
+    P.querySelector('.spnow').addEventListener('click', () => { this._stopPlay(); this._sunT = null; this._sunChip = '0'; this._pathKey = null; this._applySun(); });
   }
 
   // ---------- huis laten draaien of stilzetten ----------
@@ -757,14 +837,7 @@ class Huis3dCard extends HTMLElement {
       if (bar) bar.style.width = `${Math.max(0, Math.min(100, ((f.raw || 0) / cd.bar_max) * 100))}%`;
     });
     // nacht/dag
-    const sun = this._st(c.sun_entity || 'sun.sun');
-    const night = c.night === true || (c.night !== false && sun?.state === 'below_horizon');
-    if (night !== this._night) { this._night = night; root.querySelector('.root').classList.toggle('night', night); }
-    if (this._scene && this._scene.night !== night) this._scene.setNight(night);
-    const so = this._solarCfg() || { lat: this._hass.config?.latitude ?? 52.62, lon: this._hass.config?.longitude ?? 4.63 };
-    const sp = sun?.attributes.elevation != null ? { alt: sun.attributes.elevation, az: sun.attributes.azimuth } : sunPos(this._now(), so.lat, so.lon);
-    this._scene?.setSunPosition(sp.az, sp.alt);
-    this._scene?.setSky(sp, moonPos(this._now(), so.lat, so.lon));
+    this._applySun();
     if (this._scene && c.weather_fx !== false) {
       const wst = this._st(this._wxCfg().weather), sea = this._config.pages.find((p) => p.type === 'sea') || {}, kmh = Number(this._st(sea.wind_kmh)?.state);
       const demo = this._wxDemo && this._wxDemo.until > Date.now() ? this._wxDemo.state : c.weather_demo;
@@ -1032,7 +1105,7 @@ nav button.active { color:#fff; background: rgba(255,255,255,.12); box-shadow: 0
 .navs { display:flex; gap:8px; align-items:center; pointer-events:auto; }
 .pres { display:flex; align-items:center; gap:10px; margin-left:6px; }
 .pav { display:flex; gap:10px; } .pav:empty { display:none; }
-.pav1, .rotb { all:unset; box-sizing:border-box; cursor:pointer; width:38px; height:38px; border-radius:50%; display:grid; place-items:center; flex:none; transition: box-shadow .3s, opacity .3s, color .3s, filter .3s; }
+.pav1, .rotb, .sunb { all:unset; box-sizing:border-box; cursor:pointer; width:38px; height:38px; border-radius:50%; display:grid; place-items:center; flex:none; transition: box-shadow .3s, opacity .3s, color .3s, filter .3s; }
 .pav1 { background: rgba(255,255,255,.12) center/cover; color:#dfe6ef; font-weight:600; font-size:14px; box-shadow: 0 0 0 2px #ffc857, 0 0 10px rgba(255,200,87,.35); animation: pavin .35s ease-out; }
 @keyframes pavin { from { opacity:0; transform: scale(.85); } to { opacity:1; transform:none; } }
 .rotb { background: rgba(23,25,29,.55); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); color:#8a93a2; box-shadow: 0 0 0 2px rgba(255,255,255,.14); opacity:.6; }
@@ -1041,6 +1114,17 @@ nav button.active { color:#fff; background: rgba(255,255,255,.12); box-shadow: 0
 .rotb.on svg { animation: spin360 7s linear infinite; }
 @keyframes spin360 { from { transform: rotateY(0deg); } to { transform: rotateY(360deg); } }
 @media (prefers-reduced-motion: reduce) { .rotb.on svg { animation:none; } }
+.sunb { background: rgba(23,25,29,.55); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); color:#8a93a2; box-shadow: 0 0 0 2px rgba(255,255,255,.14); opacity:.6; } .sunb svg { width:20px; height:20px; }
+.sunb.on { color:#ffc857; opacity:1; box-shadow: 0 0 0 2px #ffc857, 0 0 10px rgba(255,200,87,.35); }
+.sunpanel { position:absolute; z-index:4; left:50%; transform:translateX(-50%); top:86px; width:min(600px, calc(100% - 28px)); box-sizing:border-box; padding:12px 16px; display:flex; flex-direction:column; gap:10px; color:#e6ebf3; font-size:13px; }
+.sunpanel[hidden] { display:none !important; }
+.sph { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; } .spr { line-height:1.4; opacity:.9; } .spr b { font-size:15px; font-variant-numeric:tabular-nums; }
+.spx { all:unset; cursor:pointer; font-size:20px; line-height:1; opacity:.6; padding:0 4px; } .spx:hover { opacity:1; }
+.spd, .spb { display:flex; gap:6px; flex-wrap:wrap; } .spb { justify-content:space-between; }
+.spd button, .spb button { all:unset; cursor:pointer; padding:6px 11px; border-radius:10px; font-size:12.5px; background:rgba(255,255,255,.07); border:1px solid rgba(255,255,255,.13); }
+.spd button:hover, .spb button:hover { background:rgba(255,255,255,.13); }
+.spd button.on, .spb button.on { background:rgba(255,200,87,.22); border-color:rgba(255,200,87,.6); color:#fff; }
+.spt { display:flex; align-items:center; gap:10px; font-size:12px; font-variant-numeric:tabular-nums; opacity:.92; } .spt input { flex:1; accent-color:#ffc857; height:22px; }
 .wxdemo { position:absolute; top:10px; left:50%; transform:translateX(-50%); font-size:11px; padding:2px 9px; border-radius:20px; background: rgba(255,200,87,.18); color:#ffd88a; opacity:0; transition: opacity .3s; pointer-events:none; } .wxdemo.on { opacity:1; } .wsi { cursor:pointer; }
 .card.wsum { position:relative; flex-direction:column; align-items:stretch; justify-content:space-between; gap:12px; padding:14px 16px; box-sizing:border-box; }
 .wsh { display:flex; justify-content:space-between; font-size:12.5px; opacity:.6; } .wsgo { font-size:14px; line-height:1; }
@@ -1160,6 +1244,7 @@ nav.io.off { display:none; }
   .main, .main.hasrail { position:relative; inset:auto; left:auto; } .page { position:relative; inset:auto; }
   .bg { position:absolute; }
   .stage { position:absolute; inset:68px 0 auto 0; height:52vh; }
+  .sunpanel { top:calc(68px + 52vh - 6px); transform:translate(-50%,-100%); padding:8px 10px; gap:7px; border-radius:14px; } .spr { font-size:12px; } .spr b { font-size:13.5px; } .spd { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; } .spd button, .spb button { padding:5px 9px; font-size:12px; white-space:nowrap; } .spt { gap:8px; }
   .ui { position:relative; inset:auto; padding:12px; gap:10px; grid-template-columns:1fr 1fr;
     grid-template-rows: 48px calc(52vh - 4px) auto auto auto; grid-template-areas: "head head" "gap gap" "left right" "mid mid" "bottom bottom"; }
   header { gap:8px; } .sub, .clock, .logo { display:none; } .title { font-size:17px; }
@@ -1169,7 +1254,7 @@ nav.io.off { display:none; }
   .hero { justify-content:stretch; align-items:stretch; } .solarhero { flex-direction:column; width:100%; gap:12px; } .spark, .spark svg { width:100%; }
   .row { display:grid; grid-template-columns:1fr 1fr; } .row .card { max-width:none; }
   .hint { display:none; }
-  .navs { flex-wrap:nowrap; gap:6px; } nav button > span:not(.orb) { display:none; } nav button { padding:8px 11px; } .pres, .pav { gap:7px; } .pav1, .rotb { width:34px; height:34px; }
+  .navs { flex-wrap:nowrap; gap:6px; } nav button > span:not(.orb) { display:none; } nav button { padding:8px 11px; } .pres, .pav { gap:7px; } .pav1, .rotb, .sunb { width:34px; height:34px; }
   .plist { flex-direction:column; gap:6px; } .card.people { min-width:0; }
   header { justify-content:center; } .brand { display:none; }
   .row.bottom { display:flex; flex-wrap:wrap; justify-content:flex-start; overflow:visible; } .chip { padding:6px 12px 6px 6px; } .chi { width:28px; height:28px; }
