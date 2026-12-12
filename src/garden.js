@@ -145,23 +145,23 @@ const PAL = {
   autumn: [0x6b5a2e, 0x9a7a3e, 0x4a4228], ivy: [0x2f4a26, 0x4d6a36, 0x22361c],
 };
 
-// boom: taps toelopende stam met takken + kruin van meerdere blobs (één mesh elk, voor wegfaden en wiegen in de wind)
-function tree(x, z, h, crownR, seed, cols, parent, bark) {
-  const r = rnd(seed), parts = [];
-  const trunk = new THREE.CylinderGeometry(0.07, 0.13, h, 8); trunk.translate(0, h / 2, 0); parts.push(trunk);
-  for (let i = 0; i < 4; i++) {
-    const L = 0.9 + r() * 0.8, b = new THREE.CylinderGeometry(0.025, 0.055, L, 6); b.translate(0, L / 2, 0);
-    b.rotateZ(0.5 + r() * 0.4); b.rotateY(r() * 6.28); b.translate(0, h * (0.55 + i * 0.1), 0); parts.push(b);
-  }
-  const tm = new THREE.Mesh(mergeGeometries(parts), bark.clone()); tm.position.set(x, 0, z); tm.castShadow = true; parent.add(tm);
-  const blobs = [];
+// middelhoge struik (vlier/meidoorn-achtig): bundel dunne stammen met een brede, rommelige kruin.
+// Eén mesh voor de stammen en één voor de kruin, zodat wegfaden en wiegen in de wind blijven werken.
+function tallShrub(x, y0, z, h, w, seed, cols, parent, bark) {
+  const r = rnd(seed), stems = [];
   for (let i = 0; i < 6; i++) {
-    const rad = crownR * (0.5 + r() * 0.3), a = (i / 6) * 6.28 + r(), o = i ? crownR * 0.55 : 0;
-    const g = foliageBlob(rad, seed * 11 + i, cols, { detail: 3, flat: 0.6 });
-    g.translate(Math.cos(a) * o, (r() - 0.35) * crownR * 0.6 + (i ? 0 : crownR * 0.25), Math.sin(a) * o); blobs.push(g);
+    const L = h * (0.55 + r() * 0.3), b = new THREE.CylinderGeometry(0.018, 0.04, L, 5); b.translate(0, L / 2, 0);
+    b.rotateZ(0.15 + r() * 0.35); b.rotateY(r() * 6.28); b.translate((r() - 0.5) * 0.15, 0, (r() - 0.5) * 0.15); stems.push(b);
+  }
+  const tm = new THREE.Mesh(mergeGeometries(stems), bark.clone()); tm.position.set(x, y0, z); tm.castShadow = true; parent.add(tm);
+  const cy = h * 0.6, blobs = [];
+  for (let i = 0; i < 8; i++) {
+    const rad = w * (0.38 + r() * 0.2), a = (i / 8) * 6.28 + r() * 0.6, o = i ? w * (0.35 + r() * 0.25) : 0;
+    const g = foliageBlob(rad, seed * 11 + i, cols, { detail: 3, flat: 0.5 });
+    g.translate(Math.cos(a) * o, (r() - 0.5) * h * 0.45 + (i ? 0 : h * 0.15), Math.sin(a) * o); blobs.push(g);
   }
   const crown = new THREE.Mesh(mergeGeometries(blobs), leafMat().clone()); // eigen materiaal: wordt los weggefaded
-  crown.position.set(x, h + crownR * 0.15, z); crown.castShadow = true; crown.receiveShadow = true; parent.add(crown);
+  crown.position.set(x, y0 + cy, z); crown.castShadow = true; crown.receiveShadow = true; parent.add(crown);
   return { crown, trunk: tm };
 }
 
@@ -182,14 +182,15 @@ export function grassTufts(area, count, seed, parent, opt = {}) {
   const cols = opt.cols || [0x6d8a45, 0x88994e, 0xa49a5c, 0x587a3a, 0xb0a36a];
   for (let i = 0; i < count; i++) {
     const [x0, z0, x1, z1] = typeof area === 'function' ? area(r) : area;
-    o.position.set(x0 + r() * (x1 - x0), opt.y ?? 0.04, z0 + r() * (z1 - z0)); o.rotation.y = r() * 6.28;
+    { const px = x0 + r() * (x1 - x0), pz = z0 + r() * (z1 - z0); o.position.set(px, opt.yAt ? opt.yAt(px, pz) - 0.01 : opt.y ?? 0.04, pz); } o.rotation.y = r() * 6.28;
     const s = (opt.scale ?? 1) * (0.6 + r() * 0.9); o.scale.set(s, s * (0.7 + r() * 0.8), s); o.updateMatrix(); im.setMatrixAt(i, o.matrix);
     im.setColorAt(i, c.setHex(cols[Math.floor(r() * cols.length)]));
   }
   im.receiveShadow = true; parent.add(im); return im;
 }
 
-// verwilderde groenstrook achter de tuin
+// verwilderde groenstrook achter de tuin, op het duin (hoger dan de tegels)
+export const DUNE_H = 1.0;
 export function wildStrip(parent, trees) {
   // ondergrond: ruig gras met strooisel, kale plekken en droge pollen
   const N = 512, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'), r = rnd(13);
@@ -199,16 +200,28 @@ export function wildStrip(parent, trees) {
   for (let i = 0; i < 9000; i++) { const k = r(); g.fillStyle = k < 0.55 ? `rgba(${70 + r() * 50 | 0},${95 + r() * 50 | 0},${45 + r() * 25 | 0},.6)` : k < 0.8 ? `rgba(${140 + r() * 40 | 0},${125 + r() * 30 | 0},${70 + r() * 20 | 0},.5)` : 'rgba(90,70,45,.45)';
     g.save(); g.translate(r() * N, r() * N); g.rotate(r() * 6.28); g.fillRect(0, 0, 1 + r() * 1.5, 3 + r() * 6); g.restore(); }
   const t = tex(c); t.repeat.set(3, 2);
-  const ground = new THREE.Mesh(new THREE.BoxGeometry(9, 0.05, 5.6), new THREE.MeshStandardMaterial({ map: t, roughness: 1 }));
-  ground.position.set(2.94, 0.025, 12.4); ground.receiveShadow = true; parent.add(ground);
-  // smal betreden paadje vlak achter de poort
-  const pc = document.createElement('canvas'); pc.width = pc.height = 128; const pg = pc.getContext('2d'), gr = pg.createRadialGradient(64, 64, 10, 64, 64, 64);
-  gr.addColorStop(0, 'rgba(105,88,62,.75)'); gr.addColorStop(1, 'rgba(105,88,62,0)'); pg.fillStyle = gr; pg.fillRect(0, 0, 128, 128);
-  const path = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 2.2), new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(pc), transparent: true, depthWrite: false, roughness: 1 }));
-  path.rotation.x = -Math.PI / 2; path.position.set(0.1, 0.052, 10.6); parent.add(path);
+  // het groen ligt hoger dan de tuin (het huis staat tegen een duin): talud vanaf de poort omhoog, daarna een golvend plateau
+  const X0 = -1.56, X1 = 7.44, Z0 = 9.66, Z1 = 15.2, HD = DUNE_H;
+  const prof = (z) => { const k = Math.max(0, Math.min(1, (z - Z0) / 1.3)); return HD * k * k * (3 - 2 * k); };
+  const yAt = (x, z) => prof(z) + (z > Z0 + 1.2 ? 0.12 * Math.sin(x * 0.9 + 1) * Math.sin(z * 1.3) + 0.08 * Math.sin(x * 2.1 + z * 0.7) : 0) * Math.min(1, (z - Z0 - 1.2) / 0.8);
+  const SX = 45, SZ = 30, geo = new THREE.PlaneGeometry(X1 - X0, Z1 - Z0, SX, SZ); geo.rotateX(-Math.PI / 2); geo.translate((X0 + X1) / 2, 0, (Z0 + Z1) / 2);
+  const gp = geo.attributes.position; for (let i = 0; i < gp.count; i++) gp.setY(i, yAt(gp.getX(i), gp.getZ(i)) + 0.02);
+  geo.computeVertexNormals();
+  const ground = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: t, roughness: 1 })); ground.receiveShadow = true; parent.add(ground);
+  // zijkanten van de duin: zand met wortels, als doorsnede van de maquette
+  const sand = new THREE.MeshStandardMaterial({ color: 0xb79c72, roughness: 1, side: THREE.DoubleSide });
+  for (const x of [X0, X1]) { const pts = [new THREE.Vector2(Z0, 0)]; for (let k = 0; k <= SZ; k++) { const z = Z0 + (k / SZ) * (Z1 - Z0); pts.push(new THREE.Vector2(z, yAt(x, z) + 0.02)); } pts.push(new THREE.Vector2(Z1, 0));
+    const sg = new THREE.ShapeGeometry(new THREE.Shape(pts)); sg.rotateY(-Math.PI / 2); sg.translate(x, 0, 0); // shape-x = z
+    const m = new THREE.Mesh(sg, sand); m.receiveShadow = true; parent.add(m); }
+  { const pts = []; for (let k = 0; k <= SX; k++) { const x = X0 + (k / SX) * (X1 - X0); pts.push(new THREE.Vector2(x, yAt(x, Z1) + 0.02)); } pts.push(new THREE.Vector2(X1, 0), new THREE.Vector2(X0, 0));
+    const sg = new THREE.ShapeGeometry(new THREE.Shape(pts)); sg.translate(0, 0, Z1); parent.add(new THREE.Mesh(sg, sand)); }
+  // trapje van oude bielzen achter de poort, het talud op
+  { const wood = new THREE.MeshStandardMaterial({ color: 0x5a4636, roughness: 1 }), n = 4;
+    for (let i = 0; i < n; i++) { const top = ((i + 1) / n) * prof(Z0 + 0.32 * (i + 1) + 0.15), z = Z0 + 0.12 + 0.32 * i;
+      const st = new THREE.Mesh(new THREE.BoxGeometry(1.0, top, 0.34), wood); st.position.set(0.1, top / 2, z + 0.17); st.castShadow = st.receiveShadow = true; parent.add(st); } }
 
   // gras: dicht en hoog, minder op het paadje
-  grassTufts((rr) => { let x, z; do { x = -1.5 + rr() * 8.9; z = 9.7 + rr() * 5.4; } while (Math.abs(x - 0.1) < 0.5 && z < 11.4 && rr() < 0.85); return [x, z, x, z]; }, 1500, 21, parent, { scale: 1.3 });
+  grassTufts((rr) => { let x, z; do { x = -1.5 + rr() * 8.9; z = 9.7 + rr() * 5.4; } while (Math.abs(x - 0.1) < 0.6 && z < 11.2); return [x, z, x, z]; }, 1500, 21, parent, { scale: 1.3, yAt });
   // langs de voet van de tuinmuur en de poort: lage onkruidjes in de voegen
   grassTufts((rr) => { const k = rr(); return k < 0.5 ? [-1.25, 4.4, -1.2, 9.5] : k < 0.8 ? [-1.25, 9.45, 1.4, 9.5] : [-1.25, 0.1, -1.2, 4.2]; }, 160, 33, parent, { scale: 0.45, cols: [0x5f7d3a, 0x6f8a45, 0x7f8f4a] });
 
@@ -218,7 +231,7 @@ export function wildStrip(parent, trees) {
     [-0.4, 12.6, 0.7, 'dark'], [1.9, 12.4, 0.65, 'green'], [3.3, 13.1, 0.75, 'bramble'], [4.9, 12.3, 0.6, 'autumn'], [6.4, 12.9, 0.7, 'dark'], [7.2, 11.6, 0.5, 'green'],
     [-1.0, 14.4, 0.7, 'green'], [0.8, 14.3, 0.8, 'dark'], [2.6, 14.5, 0.7, 'bramble'], [4.3, 14.4, 0.85, 'dark'], [6.0, 14.4, 0.75, 'green'], [7.2, 14.2, 0.6, 'autumn'],
   ];
-  const parts = []; SH.forEach(([x, z, s, p], i) => parts.push(...shrubGeo(x, z, s, 100 + i, PAL[p])));
+  const parts = []; SH.forEach(([x, z, s, p], i) => parts.push(...shrubGeo(x, z, s, 100 + i, PAL[p]).map((g) => g.translate(0, yAt(x, z) - 0.05, 0))));
   const shrubs = new THREE.Mesh(mergeGeometries(parts), leafMat());
   shrubs.castShadow = shrubs.receiveShadow = true; parent.add(shrubs);
 
@@ -226,7 +239,7 @@ export function wildStrip(parent, trees) {
   const stem = new THREE.MeshStandardMaterial({ color: 0x7a5a42, roughness: 1 }), rr = rnd(57), arcs = [];
   for (let k = 0; k < 26; k++) {
     const [x, z, s] = SH[Math.floor(rr() * SH.length)], a = rr() * 6.28, L = s * (1.2 + rr());
-    const p0 = new THREE.Vector3(x + Math.cos(a) * s * 0.3, s * 0.6, z + Math.sin(a) * s * 0.3), p2 = new THREE.Vector3(x + Math.cos(a) * L, 0.05, z + Math.sin(a) * L);
+    const ex = x + Math.cos(a) * L, ez = z + Math.sin(a) * L, p0 = new THREE.Vector3(x + Math.cos(a) * s * 0.3, yAt(x, z) + s * 0.6, z + Math.sin(a) * s * 0.3), p2 = new THREE.Vector3(ex, yAt(ex, ez) + 0.03, ez);
     const p1 = p0.clone().lerp(p2, 0.5).add(new THREE.Vector3(0, s * 0.9, 0));
     arcs.push(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(p0, p1, p2), 10, 0.012, 4, false));
   }
@@ -235,13 +248,12 @@ export function wildStrip(parent, trees) {
   for (let k = 0; k < 60; k++) {
     const h = 0.7 + rr() * 0.7, gg = new THREE.CylinderGeometry(0.006, 0.01, h, 3, 1, true); gg.deleteAttribute('uv'); gg.translate(0, h / 2, 0);
     const hd = new THREE.CylinderGeometry(0.02, 0.02, 0.1, 4, 1, true); hd.deleteAttribute('uv'); hd.translate(0, h, 0); // droge pluim
-    const one = mergeGeometries([gg, hd]); one.rotateZ((rr() - 0.5) * 0.35); one.rotateX((rr() - 0.5) * 0.35); one.translate(-1.4 + rr() * 8.8, 0, 10.9 + rr() * 4.1); reed.push(one);
+    const one = mergeGeometries([gg, hd]); one.rotateZ((rr() - 0.5) * 0.35); one.rotateX((rr() - 0.5) * 0.35); { const x = -1.4 + rr() * 8.8, z = 10.9 + rr() * 4.1; one.translate(x, yAt(x, z) - 0.03, z); } reed.push(one);
   }
   const rd = new THREE.Mesh(mergeGeometries(reed), new THREE.MeshStandardMaterial({ color: 0xa8955e, roughness: 1 })); rd.castShadow = true; parent.add(rd);
 
   // bomen: vlier/wilg-achtig, met takken en een rommelige kruin
   const bark = new THREE.MeshStandardMaterial({ color: 0x5e5247, roughness: 1 });
-  trees.push(tree(1.2, 12.9, 2.9, 1.05, 3, PAL.green, parent, bark));
-  trees.push(tree(4.0, 13.4, 3.3, 1.2, 4, PAL.dark, parent, bark));
-  trees.push(tree(6.2, 11.2, 2.6, 0.95, 5, PAL.green, parent, bark));
+  for (const [x, z, h, w, sd, pal] of [[1.2, 12.9, 2.3, 1.5, 3, PAL.green], [4.0, 13.4, 2.6, 1.7, 4, PAL.dark], [6.2, 11.4, 2.1, 1.4, 5, PAL.green]])
+    trees.push(tallShrub(x, yAt(x, z) - 0.05, z, h, w, sd, pal, parent, bark));
 }
