@@ -3,7 +3,7 @@ import { HouseScene } from './scene.js';
 import { wxFromHA } from './weatherfx.js';
 import { sunPos, moonPos, clearSkyPower, daySeries, energy } from './solar.js';
 import { thermoHTML, bindThermo, updThermo, climateHTML, bindClimate, updClimate, chipHTML, chipVisible, si } from './thermo.js';
-import { logFlights, slantKm, planeName, flightLog, logSlant, fcPts, extremes, moonPhase, moonName, moonSvg } from './pages.js';
+import { feedFlightLog, FLOG, slantKm, planeName, flightLog, fcPts, extremes, moonPhase, moonName, moonSvg } from './pages.js';
 import { IdleScreen, IDLE_STYLE } from './idle.js';
 import { makePage, PAGE_STYLE, ico, wx, windInfo, WX_NL as WXN, BFT, dirName, sunTimes } from './pages.js';
 
@@ -230,8 +230,7 @@ class Huis3dCard extends HTMLElement {
   set hass(hass) {
     this._hass = hass;
     this._idle?.observe(hass);
-    const fid = this._config?.pages?.find((p) => p.type === 'flights')?.entity || 'sensor.flightradar24_current_in_area', fst = hass?.states?.[fid];
-    if (fst && fst !== this._fst) { this._fst = fst; logFlights(fst.attributes.flights); }
+    if (this._config?.pages?.some((p) => p.type === 'flights')) feedFlightLog(hass);
     if (!this._built) { this._build(); this._fit(); }
     this._update();
     this._pageObj?.update();
@@ -717,10 +716,10 @@ class Huis3dCard extends HTMLElement {
     if (!f) {
       const all = this._hass.states[pc.entity || 'sensor.flightradar24_current_in_area']?.attributes.flights || [];
       const d0 = new Date(this._now()); d0.setHours(0, 0, 0, 0);
-      const log = Object.values(flightLog()).filter((e) => e.t >= +d0), over = log.filter((e) => logSlant(e) <= A).sort((a, b) => b.t - a.t);
+      const log = flightLog().filter((e) => e.t >= +d0), over = log.filter((e) => e.x === 1).sort((a, b) => b.t - a.t);
       const low = over.filter((e) => e.h > 0).sort((a, b) => a.h - b.h)[0], last = over[0];
       const hm = (t) => new Date(t).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
-      const key = `d|${over.length}|${log.length}|${all.length}|${last?.t}`;
+      const key = `d|${over.length}|${log.length}|${all.length}|${last?.t}|${FLOG.at ? 1 : 0}`;
       if (el.dataset.k === key) return; el.dataset.k = key;
       el.innerHTML = `<div class="fo-h"><span>${svg('plane')} Vliegtuigen vandaag</span><small>${all.filter((x) => !x.on_ground).length} in de buurt</small></div>
         <div class="mrows"><div><span>Boven het huis</span><b>${over.length} ${over.length === 1 ? 'vlucht' : 'vluchten'}</b></div><div><span>Laagste</span><b>${low ? low.h.toLocaleString('nl-NL') + ' m' : '—'}</b></div><div><span>Laatste</span><b>${last ? hm(last.t) + ' · ' + esc(last.n) : '—'}</b></div></div>`;

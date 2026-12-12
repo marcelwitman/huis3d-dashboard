@@ -805,8 +805,49 @@ class LightsPage extends Page {
 
 // ---------- Vliegtuigen (Flightradar24-integratie) ----------
 const FT = 0.3048, KT = 1.852;
-export function flightLog() { try { return JSON.parse(localStorage.getItem('huis3d-flights') || '{}'); } catch (e) { return {}; } }
-// Elke vlucht één keer per dag vastleggen (draait mee op de achtergrond, ook als de tab dicht is)
+// Vluchtlogboek: staat in Home Assistant zelf (automatisering "Vliegtuigen vastleggen" schrijft elke passage
+// naar input_text.vliegtuig_passage; de geschiedenis daarvan is het logboek). Daardoor ziet elk apparaat hetzelfde.
+// x: 1 = hoorbaar (schuine afstand <= 5 km), 2 = hoog over (boven/naast het huis maar te hoog), 0 = verder weg.
+export const FLOG = { ent: 'input_text.vliegtuig_passage', rows: new Map(), at: 0, busy: null, last: null, subs: new Set(), days: 9 };
+function flogRow(state, t) {
+  if (!state || state[0] !== '#') return null;
+  let r; try { r = JSON.parse(state.slice(1)); } catch (e) { return null; }
+  if (!r || !r.i) return null;
+  return { id: r.i, t, n: r.n || '?', a: r.a || '', i: r.ai || '', m: r.m || '', o: r.o || r.oc || '', oc: r.oc || '', ds: r.ds || r.dc || '', dc: r.dc || '',
+    x: r.x | 0, d: r.d != null ? r.d : 99, s: r.s != null ? r.s : 99, h: r.h != null ? r.h : null };
+}
+function flogPrune() { const cut = Date.now() - FLOG.days * 864e5; for (const [k, v] of FLOG.rows) if (v.t < cut) FLOG.rows.delete(k); }
+// (her)laden uit de recorder; since = alleen het stuk na dat tijdstip
+export async function loadFlightLog(hass, since) {
+  if (!hass?.callWS || FLOG.busy) return FLOG.busy;
+  const start = since ? new Date(since - 60e3) : new Date(Date.now() - FLOG.days * 864e5);
+  FLOG.busy = (async () => {
+    try {
+      const res = await hass.callWS({ type: 'history/history_during_period', start_time: start.toISOString(), entity_ids: [FLOG.ent], minimal_response: true, no_attributes: true, significant_changes_only: false });
+      for (const h of res?.[FLOG.ent] || []) {
+        const st = h.s ?? h.state, ts = h.lu != null ? h.lu * 1000 : Date.parse(h.last_changed || h.last_updated);
+        const r = flogRow(st, ts); if (r && !FLOG.rows.has(r.id)) FLOG.rows.set(r.id, r);
+      }
+      flogPrune(); FLOG.at = Date.now();
+      FLOG.subs.forEach((f) => { try { f(); } catch (e) { /* */ } });
+    } catch (e) { /* recorder niet bereikbaar: volgende keer opnieuw */ }
+    finally { FLOG.busy = null; }
+  })();
+  return FLOG.busy;
+}
+// bij elke hass-update: nieuwe passage direct toevoegen; volledig herladen bij start en elk kwartier
+export function feedFlightLog(hass) {
+  const st = hass?.states?.[FLOG.ent];
+  if (!FLOG.at || Date.now() - FLOG.at > 15 * 60e3) { loadFlightLog(hass); }
+  if (!st || st === FLOG.last) return;
+  const prev = FLOG.last; FLOG.last = st;
+  const r = flogRow(st.state, Date.parse(st.last_changed));
+  if (r && !FLOG.rows.has(r.id)) { FLOG.rows.set(r.id, r); FLOG.subs.forEach((f) => { try { f(); } catch (e) { /* */ } }); }
+  // twee passages vlak na elkaar kunnen tussen twee updates vallen: het stukje erna even nalezen
+  if (prev && FLOG.at) setTimeout(() => loadFlightLog(hass, Date.parse(prev.last_changed)), 4000);
+}
+export const flightLog = () => [...FLOG.rows.values()];
+try { localStorage.removeItem('huis3d-flights'); } catch (e) { /* oude lijst per apparaat opruimen */ }
 // leesbare toestelnaam: 'Airbus A320-251N' -> 'Airbus A320neo', 'Boeing 777-3DZ(ER)' -> 'Boeing 777-300ER'
 export function planeName(f) {
   let m = String((f && (f.aircraft_model || f.aircraft_code)) || '').trim();
@@ -817,26 +858,6 @@ export function planeName(f) {
 }
 // schuine afstand huis -> vliegtuig (km): bepaalt of je hem kunt horen
 export function slantKm(f) { return f && f.distance != null ? Math.hypot(f.distance, (f.altitude || 0) * FT / 1000) : null; }
-export const logSlant = (e) => e.s != null ? e.s : (e.d != null && e.d < 99 ? Math.hypot(e.d, (e.h || 0) / 1000) : 99);
-export function logFlights(list) {
-  if (!Array.isArray(list) || !list.length) return;
-  const log = flightLog(), now = Date.now();
-  let ch = false;
-  for (const f of list) {
-    if (!f?.id || f.on_ground) continue;
-    const e = log[f.id];
-    const sl = slantKm(f);
-    if (e) { if (f.distance != null && f.distance < e.d) { e.d = Math.round(f.distance * 10) / 10; ch = true; } if (sl != null && (e.s == null || sl < e.s)) { e.s = Math.round(sl * 10) / 10; e.h = Math.round(f.altitude * FT); ch = true; } continue; }
-    log[f.id] = { t: now, n: f.flight_number || f.callsign || '?', c: f.callsign || '', a: f.airline_short || f.airline || '', i: f.airline_icao || '', m: f.aircraft_model || f.aircraft_code || '',
-      o: f.airport_origin_city || f.airport_origin_code_iata || '', oc: f.airport_origin_code_iata || '', ds: f.airport_destination_city || f.airport_destination_code_iata || '', dc: f.airport_destination_code_iata || '',
-      d: f.distance != null ? Math.round(f.distance * 10) / 10 : 99, h: f.altitude != null ? Math.round(f.altitude * FT) : null, s: sl != null ? Math.round(sl * 10) / 10 : null };
-    ch = true;
-  }
-  if (!ch) return;
-  const cut = now - 60 * 864e5; for (const [k, v] of Object.entries(log)) if (v.t < cut) delete log[k];
-  try { localStorage.setItem('huis3d-flights', JSON.stringify(log)); } catch (e) { /* vol */ }
-}
-
 class FlightsPage extends Page {
   constructor(...a) { super(...a); this.range = 7; this.sel = null; this.only = true; }
   aud() { return this.cfg.audible_km || 5; }
@@ -850,14 +871,18 @@ class FlightsPage extends Page {
         ${this.panel('s2 fnow', `${ico('plane')} Nu boven ons`, `<div class="fnw"><div class="fstage"></div><div class="finfo"></div></div>`, '<span class="fsrc"></span>')}
         ${this.panel('s2 fradar', `${ico('gauge')} Radar`, `<div class="frw"><svg class="frs" viewBox="-110 -110 220 220"><defs><clipPath id="frc"><circle r="100"/></clipPath><radialGradient id="frbg"><stop offset="0" stop-color="#1d3a2c" stop-opacity=".25"/><stop offset="1" stop-color="#0c1512" stop-opacity=".1"/></radialGradient></defs><g class="frmap"></g><g class="frsw" clip-path="url(#frc)"></g><g class="frdyn"></g><g class="frwind"></g></svg><div class="flist"></div></div>`, '<div class="seg frf"><button data-f="1" class="on">Hoorbaar</button><button data-f="0">Alles</button></div>')}
         ${this.tile('cnt', 'plane', 'Nu boven huis', '#ffc857')}
-        ${this.tile('today', 'chart', 'Vandaag overgekomen', '#ffc857')}
+        ${this.tile('today', 'chart', 'Vandaag hoorbaar', '#ffc857')}
         ${this.tile('low', 'down', 'Laagste vandaag', '#ffc857')}
         ${this.tile('busy', 'sun', 'Drukste uur vandaag', '#ffc857')}
-        ${this.panel('s2 ftop', `${ico('chart')} Vaakst overgekomen`, '<div class="ftl"></div>', '<div class="seg frng"><button data-r="1">24 u</button><button data-r="7" class="on">7 d</button><button data-r="30">30 d</button></div>')}
+        ${this.panel('s2 ftop', `${ico('chart')} Vaakst overgekomen`, '<div class="ftl"></div>', '<div class="seg frng"><button data-r="1">24 u</button><button data-r="7" class="on">7 d</button></div>')}
         ${this.panel('s1 fair', `${ico('plane')} Maatschappijen`, '<div class="fal"></div>')}
         ${this.panel('s1 fams', `${ico('wind')} Schiphol`, '<div class="fap"></div>')}
+        ${this.panel('s4 fmon', `${ico('chart')} Per maand`, '<div class="fmo"></div>', '<span class="fmt"></span>')}
       </div>
-      <div class="lhint">Data: Flightradar24 · hoorbaar = binnen ${nf(this.aud(), 0)} km schuine afstand van het huis · de lijst groeit vanzelf zolang het dashboard aanstaat</div>`;
+      <div class="lhint">Data: Flightradar24, bijgehouden door Home Assistant (op elk apparaat hetzelfde) · hoorbaar = binnen 5 km schuine afstand van het huis · hoog over = wel boven of naast het huis, maar hoger</div>`;
+    this._flogSub = this._flogSub || (() => { if (this.el.isConnected) { this.updTop(); this.update(); } });
+    FLOG.subs.add(this._flogSub);
+    this._monAt = 0;
     this.el.querySelectorAll('.frf button').forEach((b) => b.addEventListener('click', () => { this.only = b.dataset.f === '1'; this.el.querySelectorAll('.frf button').forEach((x) => x.classList.toggle('on', x === b)); this.update(); }));
     this._mapKey = '';
     this.el.querySelectorAll('.frng button').forEach((b) => b.addEventListener('click', () => { this.range = +b.dataset.r; this.el.querySelectorAll('.frng button').forEach((x) => x.classList.toggle('on', x === b)); this.updTop(); }));
@@ -895,19 +920,19 @@ class FlightsPage extends Page {
     }
     this.radar(fl, f);
     // tegels
-    const log = Object.values(flightLog()), d0 = new Date(this.now()); d0.setHours(0, 0, 0, 0);
-    const today = log.filter((e) => e.t >= +d0 && logSlant(e) <= this.aud());
+    const log = flightLog(), d0 = new Date(this.now()); d0.setHours(0, 0, 0, 0);
+    const all = log.filter((e) => e.t >= +d0), today = all.filter((e) => e.x === 1), high = all.filter((e) => e.x === 2).length;
     const hr = air.filter((x) => this.hears(x));
     this.setTile('cnt', String(hr.length), '', `${air.length} in de buurt`);
-    this.setTile('today', String(today.length), 'vluchten', today.length ? `${new Set(today.map((e) => e.i || e.a)).size} maatschappijen` : 'telt vanaf nu');
-    const all = log.filter((e) => e.t >= +d0);
-    const low = all.filter((e) => e.h != null && e.h > 0).sort((a, b) => a.h - b.h)[0];
+    this.setTile('today', String(today.length), 'vluchten', FLOG.at || all.length ? `${high} hoog over · ${all.length - today.length - high} verder weg` : 'laden…');
+    const low = all.filter((e) => e.x > 0 && e.h != null && e.h > 0).sort((a, b) => a.h - b.h)[0];
     this.setTile('low', low ? nf(low.h, 0) : '—', low ? 'm' : '', low ? `${low.n}${low.ds ? ' → ' + low.ds : ''}` : '');
     const hrs = new Array(24).fill(0); all.forEach((e) => hrs[new Date(e.t).getHours()]++);
     const bh = hrs.indexOf(Math.max(...hrs));
     this.setTile('busy', all.length ? `${String(bh).padStart(2, '0')}:00` : '—', '', all.length ? `${hrs[bh]} vluchten in de buurt` : '');
     this.updAirport();
     if (Date.now() - (this._topAt || 0) > 60e3) this.updTop();
+    if (Date.now() - (this._monAt || 0) > 30 * 60e3) this.updMonth();
   }
   stage(f) {
     const el = this.el.querySelector('.fstage');
@@ -1002,7 +1027,7 @@ class FlightsPage extends Page {
   }
   updTop() {
     this._topAt = Date.now();
-    const cut = Date.now() - this.range * 864e5, log = Object.values(flightLog()).filter((e) => e.t >= cut && logSlant(e) <= this.aud());
+    const cut = Date.now() - this.range * 864e5, log = flightLog().filter((e) => e.t >= cut && e.x === 1);
     const by = {};
     for (const e of log) { const k = e.n; const b = by[k] = by[k] || { n: e.n, a: e.a, i: e.i, o: e.o, ds: e.ds, m: e.m, k: 0, last: 0, d: 99 }; b.k++; b.last = Math.max(b.last, e.t); b.d = Math.min(b.d, e.d); if (e.m) b.m = e.m; }
     const top = Object.values(by).sort((a, b) => b.k - a.k || b.last - a.last).slice(0, 10);
@@ -1011,10 +1036,40 @@ class FlightsPage extends Page {
     this.el.querySelector('.ftl').innerHTML = top.length ? `<table class="nt ftt"><tr><th>Vlucht</th><th>Route</th><th>Toestel</th><th>Keer</th><th>Laatst</th></tr>${top.map((b) => `
       <tr><td><i style="background:#ffc857"></i><b>${esc(b.n)}</b><small>${esc(b.a)}</small></td><td>${esc(b.o || '?')} → ${esc(b.ds || '?')}</td><td>${esc(b.m)}</td>
       <td><span class="fk"><i style="width:${(b.k / mx) * 100}%"></i></span>${b.k}×</td><td>${ago(b.last)}</td></tr>`).join('')}</table>`
-      : '<div class="empty">Nog niets overgekomen in deze periode. Het dashboard telt elke vlucht die dicht over het huis komt; na een dag zie je hier de vaste gasten.</div>';
+      : `<div class="empty">${FLOG.at ? 'Nog niets hoorbaar overgekomen in deze periode. Home Assistant telt elke vlucht die dicht over het huis komt; na een paar dagen zie je hier de vaste gasten.' : 'Logboek laden…'}</div>`;
     const al = {}; log.forEach((e) => { const k = e.a || e.i || '?'; (al[k] = al[k] || { k: 0, i: e.i }).k++; });
     const at = Object.entries(al).sort((a, b) => b[1].k - a[1].k).slice(0, 6), am = Math.max(1, ...at.map((x) => x[1].k));
     this.el.querySelector('.fal').innerHTML = at.length ? `<div class="devs">${at.map(([n, v]) => `<div class="dev"><div class="dn"><span>${esc(n)}</span><b>${v.k}</b></div><div class="db"><i style="width:${(v.k / am) * 100}%;background:#ffc857"></i></div></div>`).join('')}</div>` : '<div class="empty">Nog geen data</div>';
+  }
+  // maandtotalen uit de lange-termijnstatistiek van HA (blijft bewaard, ook na de 10 dagen geschiedenis)
+  async updMonth() {
+    this._monAt = Date.now();
+    const box = this.el.querySelector('.fmo'); if (!box || !this.hass?.callWS) return;
+    const ids = { 1: 'sensor.vliegtuigen_hoorbaar_totaal', 2: 'sensor.vliegtuigen_hoog_over_totaal', 0: 'sensor.vliegtuigen_verder_weg_totaal' };
+    const end = new Date(this.now()), start = new Date(end.getFullYear(), end.getMonth() - 11, 1);
+    let raw = {};
+    try { raw = await this.hass.callWS({ type: 'recorder/statistics_during_period', start_time: start.toISOString(), end_time: end.toISOString(), statistic_ids: Object.values(ids), period: 'month', types: ['change', 'sum'] }); } catch (e) { /* */ }
+    const months = [];
+    for (let i = 0; i < 12; i++) { const d = new Date(start.getFullYear(), start.getMonth() + i, 1); months.push({ d, k: d.getFullYear() * 12 + d.getMonth(), v: { 0: 0, 1: 0, 2: 0 } }); }
+    for (const [x, id] of Object.entries(ids)) {
+      let lastSum = null;
+      for (const r of raw?.[id] || []) {
+        const d = new Date(r.start), m = months.find((q) => q.k === d.getFullYear() * 12 + d.getMonth());
+        if (m) m.v[x] += Math.max(0, r.change || 0);
+        if (r.sum != null) lastSum = r.sum;
+      }
+      // het lopende uur staat nog niet in de statistiek: het verschil met de teller er nu bij tellen
+      const now = num(this.st(id)); const cur = months[months.length - 1];
+      if (now != null) cur.v[x] += lastSum != null ? Math.max(0, now - lastSum) : (raw?.[id]?.length ? 0 : now);
+    }
+    const first = months.findIndex((m) => m.v[0] + m.v[1] + m.v[2] > 0), show = months.slice(first < 0 ? months.length - 1 : first);
+    const mx = Math.max(1, ...show.map((m) => m.v[1] + m.v[2]));
+    const tot = (x) => num(this.st(ids[x])) ?? 0;
+    this.el.querySelector('.fmt').textContent = `totaal ${nf(tot(1), 0)} hoorbaar · ${nf(tot(2), 0)} hoog over · ${nf(tot(0), 0)} verder weg`;
+    const mn = (d) => d.toLocaleDateString('nl-NL', { month: 'short' }).replace('.', '');
+    box.innerHTML = `<div class="fmb">${show.map((m) => `<div class="fmc"><div class="fmv"><span>${nf(m.v[1], 0)}</span><small>${nf(m.v[2], 0)}</small></div>
+      <div class="fms"><i class="h2" style="height:${(m.v[2] / mx) * 100}%"></i><i class="h1" style="height:${(m.v[1] / mx) * 100}%"></i></div><div class="fml">${mn(m.d)}${m.d.getMonth() === 0 || m === show[0] ? ` ${String(m.d.getFullYear()).slice(2)}` : ''}</div></div>`).join('')}</div>
+      <div class="fmk"><span><i class="h1"></i>Hoorbaar boven het huis</span><span><i class="h2"></i>Hoog over</span>${show.length < 2 ? '<em>Telt sinds 12 december; elke maand komt er een staaf bij.</em>' : ''}</div>`;
   }
   updAirport() {
     const p = this.cfg.airport_prefix || 'sensor.flightradar24_', g = (k) => this.st(p + k), v = (k) => { const s = g(k); return s && !['unknown', 'unavailable'].includes(s.state) ? s.state : null; };
@@ -1186,6 +1241,12 @@ export const PAGE_STYLE = `
 .flist button:hover { background: rgba(255,255,255,.09); } .flist button.on { background: rgba(255,255,255,.12); box-shadow: 0 0 0 1px rgba(255,255,255,.2); }
 .flist small.fty { opacity:.85; color:#cfe3ff; } .flist i { grid-row: span 3; width:6px; border-radius:3px; } .flist b { font-size:13px; } .flist span { font-size:12px; opacity:.75; text-align:right; } .flist small { grid-column: 2 / 4; font-size:11px; opacity:.55; }
 .ftt td { vertical-align:middle; } .ftt td:first-child { display:flex; align-items:center; gap:7px; } .ftt td:first-child small { opacity:.55; font-size:11px; } .ftt i { width:4px !important; height:22px !important; border-radius:2px; margin:0 !important; }
+.fmb { display:flex; gap:10px; align-items:flex-end; height:150px; padding-top:4px; } .fmc { flex:1; max-width:70px; display:flex; flex-direction:column; align-items:center; height:100%; }
+.fmv { font-size:12px; text-align:center; line-height:1.15; font-variant-numeric: tabular-nums; } .fmv span { display:block; font-weight:600; color:#ffc857; } .fmv small { opacity:.55; font-size:10.5px; }
+.fms { flex:1; width:22px; display:flex; flex-direction:column; justify-content:flex-end; gap:2px; margin:4px 0; } .fms i { display:block; width:100%; border-radius:3px; min-height:0; transition:height .6s; }
+.fms i.h1, .fmk i.h1 { background:#ffc857; } .fms i.h2, .fmk i.h2 { background: rgba(255,255,255,.28); }
+.fml { font-size:11px; opacity:.65; white-space:nowrap; } .fmt { font-size:11.5px; opacity:.6; font-weight:400; }
+.fmk { display:flex; gap:16px; flex-wrap:wrap; font-size:11.5px; opacity:.75; margin-top:8px; align-items:center; } .fmk i { display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:6px; vertical-align:-1px; } .fmk em { opacity:.7; }
 .fk { display:inline-block; width:50px; height:4px; border-radius:2px; background: rgba(255,255,255,.1); margin-right:7px; vertical-align:middle; overflow:hidden; } .fk i { display:block; height:100% !important; width:0; background:#ffc857 !important; border-radius:2px; }
 .apr { display:flex; justify-content:space-between; font-size:12.5px; margin-top:8px; } .apr span { opacity:.75; } .apr b { font-variant-numeric: tabular-nums; }
 .apg { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px; } .apg div { display:flex; flex-direction:column; } .apg span { font-size:11px; opacity:.55; } .apg b { font-size:14px; font-weight:600; }
