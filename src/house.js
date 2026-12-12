@@ -3,6 +3,7 @@
 // Maten en vorm overgenomen uit het eigen huismodel (plattegronden + verkoopfoto). Eenheid: meter.
 import * as THREE from 'three';
 import { buildInterior } from './interior.js';
+import { pavedArea, gardenWall, plankGate, wildStrip } from './garden.js';
 
 const M = (c, o = {}) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.85 }, o));
 
@@ -104,27 +105,15 @@ export function buildHouse() {
       const o = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 7), greens[i % 4]); o.position.set(x, 0.08 + r * 0.6, z); o.scale.y = 0.8; o.castShadow = true; S.add(o);
       if (i % 3 !== 1) for (let k = 0; k < 3; k++) { const f = new THREE.Mesh(new THREE.SphereGeometry(0.025, 6, 4), flowers[(i + k) % 4]); const a = rnd(i * 3 + k) * 6.28; f.position.set(x + Math.cos(a) * r * 0.6, 0.08 + r * 1.15, z + Math.sin(a) * r * 0.6); S.add(f); }
     } }
-  box(1.3, 0.05, 9.6, -0.65, 0.025, 4.8, mat.tilesG, S, false); // eigen zijpad langs het huis naar de tuin
-  box(4.98, 0.05, 5.33, 1.19, 0.025, 6.93, mat.tilesG, S, false); // achtertuin: tegels
-  for (let i = 0; i < 13; i++) box(0.02, 0.051, 5.33, -1.1 + 0.4 * i, 0.025, 6.93, M(0x34373a), S, false);
-  for (let i = 0; i < 3; i++) box(0.02, 0.051, 4.27, -1.1 + 0.4 * i, 0.025, 2.13, M(0x34373a), S, false);
-  for (let j = 1; j < 24; j++) { const z = 0.27 + 0.4 * j; if (z > 4.27) box(4.98, 0.051, 0.02, 1.19, 0.025, z, M(0x34373a), S, false); else box(1.3, 0.051, 0.02, -0.65, 0.025, z, M(0x34373a), S, false); } // dwarsvoegen: vierkante tegels
-  const tuinmuur = box(0.24, 1.9, 9.7, -1.42, 0.95, 4.75, M(0xe4e1da), S); // witgeschilderde tuinmuur, buitenkant zijpad
+  // bestrating: zijpad en achtertuin als één tegelvloer (betontegels 40 x 40, voegen lopen door)
+  pavedArea(-1.3, 0, 0, 4.27, S); pavedArea(-1.3, 4.27, 3.68, 9.6, S);
+  const tuinmuur = gardenWall(9.7, 1.9, -1.42, 4.75, S); // witgeschilderde gemetselde tuinmuur, buitenkant zijpad
   { const gp = M(0x2f5a3a); box(1.2, 1.85, 0.07, -0.68, 0.95, -0.05, gp, S);
     const kl = M(0xcfd2d4, { metalness: 0.7, roughness: 0.3 });
     for (const z of [-0.1, 0]) { box(0.05, 0.2, 0.02, -0.22, 1.05, z, kl, S, false); box(0.03, 0.03, 0.14, -0.22, 1.1, z + (z < 0 ? -0.06 : 0.06), kl, S, false); box(0.14, 0.03, 0.03, -0.28, 1.1, z + (z < 0 ? -0.12 : 0.12), kl, S, false); } } // groene poortdeur voor
-  box(2.6, 1.9, 0.08, 0, 0.95, 9.62, M(0x3d5a37), S); // groene poort achter
-  // groenstrook achter de tuin (deels van ons)
-  box(9, 0.04, 5.6, 2.94, 0.02, 12.4, M(0x4b6b35, { roughness: 1 }), S, false);
-  box(5.88, 0.05, 2.8, 2.94, 0.03, 11.0, M(0x56793c, { roughness: 1 }), S, false);
-  { const sh = M(0x5d7440, { roughness: 1 }), br = M(0x7a5a3c, { roughness: 1 }), tr = M(0x6b5a4a);
-    const P = [[-0.6, 11.2, 0.45], [0.9, 12.3, 0.55], [2.2, 10.8, 0.35], [3.3, 13.0, 0.6], [4.6, 11.4, 0.45], [5.7, 12.6, 0.5], [6.8, 11.0, 0.55], [2.0, 14.3, 0.6], [4.8, 14.4, 0.7], [-0.2, 14.0, 0.6], [7.3, 13.8, 0.55]];
-    P.forEach(([x, z, r], i) => { const o = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 10), i % 3 ? sh : br); o.position.set(x, r * 0.75, z); o.scale.y = 0.85; o.castShadow = true; o.receiveShadow = true; S.add(o); });
-    [[1.2, 12.9], [4.0, 13.4], [6.2, 11.2]].forEach(([x, z]) => {
-      const t = box(0.12, 3.2, 0.12, x, 1.6, z, tr.clone(), S);
-      const c = new THREE.Mesh(new THREE.SphereGeometry(0.8, 14, 10), M(0x55703a, { roughness: 1 })); // dichte boomkruin; faden gebeurt in scene.js als hij in beeld voor het huis hangt
-      c.position.set(x, 3.4, z); S.add(c); out.trees.push({ crown: c, trunk: t });
-    }); }
+  plankGate(0, 9.63, 2.6, 1.9, S); // groene houten poort achter
+  // verwilderde groenstrook achter de tuin (deels van ons)
+  wildStrip(S, out.trees);
   // picknickbank bij het huis
   // verweerde houten picknicktafel met de kop tegen de achtergevel, onder het grote raam (zoals op de foto)
   { const pw = M(0x8a8174, { roughness: 1 }), pd = M(0x6f675c, { roughness: 1 }), TX = 1.9, TZ = 5.35;
@@ -446,6 +435,7 @@ export function buildHouse() {
     hide.forEach((o) => { o.visible = !on; });
     low.forEach(([o, h]) => { const full = o.geometry.parameters.height; o.scale.y = on ? h / full : 1; o.position.y = on ? h / 2 : o.userData.y0; });
     inter.group.visible = on;
+    const cap = tuinmuur.userData.cap; if (cap) cap.position.y = (on ? 0.6 : 1.9) + 0.03;
   };
 
   // lampen per ruimte (binnen)
