@@ -177,7 +177,7 @@ function tallShrub(x, y0, z, h, w, seed, cols, parent, bark) {
     const base = new THREE.Vector3((r() - 0.5) * 0.2, 0, (r() - 0.5) * 0.2), L = stemH * (0.8 + r() * 0.4);
     branches(stems, r, base, d, L, 0.035 + r() * 0.015, 0, {});
     const top = base.clone().addScaledVector(d, L).sub(new THREE.Vector3(0, stemH, 0)); // twijgen t.o.v. het kruinpunt
-    branches(twigs, r, top, d, (h - stemH) * 0.45, 0.022, 4, { spread: 1.1 * w / h + 0.5 });
+    branches(twigs, r, top, d, (h - stemH) * 0.55, 0.022, 3, { spread: 1.1 * w / h + 0.5 });
   }
   const tm = new THREE.Mesh(mergeGeometries(stems), bark.clone()); tm.position.set(x, y0, z); tm.castShadow = true; parent.add(tm);
   let crown;
@@ -197,7 +197,7 @@ function tallShrub(x, y0, z, h, w, seed, cols, parent, bark) {
 function bareBush(out, x, y, z, h, seed, spread = 1.4, n = 4) {
   const r = rnd(seed);
   for (let i = 0; i < n; i++) { const a = r() * 6.28, d = new THREE.Vector3(Math.cos(a) * 0.5, 1, Math.sin(a) * 0.5).normalize();
-    branches(out, r, new THREE.Vector3(x + (r() - 0.5) * 0.2, y, z + (r() - 0.5) * 0.2), d, h * 0.35, 0.018, 3, { spread }); }
+    branches(out, r, new THREE.Vector3(x + (r() - 0.5) * 0.2, y, z + (r() - 0.5) * 0.2), d, h * 0.42, 0.018, 2, { spread }); }
 }
 
 // ruig gras: plukjes sprieten als InstancedMesh
@@ -270,13 +270,13 @@ export function wildStrip(parent, trees) {
   // over de rand van de beschoeiing hangend snoeihout (boven de poort)
   for (let k = 0; k < 14; k++) { const x = -1.2 + (k / 13) * 2.6, a = (r() - 0.5) * 0.6, L = 0.5 + r() * 0.5;
     const gg = new THREE.CylinderGeometry(0.008, 0.015, L, 3, 1, true); gg.deleteAttribute('uv'); gg.translate(0, L / 2, 0); gg.rotateX(-1.1 - r() * 0.6); gg.rotateY(a); gg.translate(x, HD + 0.1, Z0 + 0.15); twigs.push(gg); }
-  const hm = new THREE.Mesh(mergeGeometries(heaps), leafMat()); hm.castShadow = hm.receiveShadow = true; parent.add(hm);
+  const hm = new THREE.Mesh(mergeGeometries(heaps), leafMat()); hm.receiveShadow = true; parent.add(hm);
 
   // lage kale struikjes verspreid (bramen, jonge opslag)
   const BB = [[-0.9, 11.0, 1.2], [1.7, 11.3, 1.4], [3.0, 11.2, 1.1], [5.0, 10.6, 1.0], [6.5, 11.6, 1.3], [-0.6, 12.9, 1.5], [3.6, 14.4, 1.4], [5.6, 14.0, 1.2], [1.6, 14.6, 1.6], [7.0, 14.6, 1.3]];
   BB.forEach(([x, z, h], i) => bareBush(twigs, x, yAt(x, z) - 0.03, z, h, 500 + i, 1.5, 5));
   const bark = new THREE.MeshStandardMaterial({ color: 0x5a4b3e, roughness: 1 });
-  const tw = new THREE.Mesh(mergeGeometries(twigs), bark); tw.castShadow = true; parent.add(tw);
+  const tw = new THREE.Mesh(mergeGeometries(twigs), bark); parent.add(tw); // geen schaduw: scheelt veel rekenwerk, zie je nauwelijks
 
   // klimop rechts (over de achterkant van het schuurtje en richting de buren): donkergroene, groenblijvende massa
   { const parts = [];
@@ -284,7 +284,7 @@ export function wildStrip(parent, trees) {
       for (const gg of shrubGeo(x, z, s, 700 + i, PAL.ivy)) { gg.scale(1, 0.7, 1); gg.translate(0, yAt(x, z) - 0.08, 0); parts.push(gg); } });
     // klimop die over de rand van het schuurtjesdak en de beschoeiing omlaag hangt
     for (const [x, w] of [[2.5, 1.0], [3.4, 0.5]]) { const gg = foliageBlob(0.35, 790 + x * 10, PAL.ivy, { detail: 2, flat: 0.1 }); gg.scale(w / 0.35, 0.9, 0.5); gg.translate(x, HD - 0.15, Z0 - 0.05); parts.push(gg); }
-    const iv = new THREE.Mesh(mergeGeometries(parts), leafMat()); iv.castShadow = iv.receiveShadow = true; parent.add(iv); }
+    const iv = new THREE.Mesh(mergeGeometries(parts), leafMat()); iv.receiveShadow = true; parent.add(iv); }
 
   // bamboe links achter: bosje groene stengels met smalle blaadjes in pluimen langs de bovenste helft
   { const stems = [], leaves = [], rb = rnd(81), bx = -0.9, bz = 14.2, by = yAt(bx, bz);
