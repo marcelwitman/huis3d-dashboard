@@ -684,7 +684,7 @@ class Huis3dCard extends HTMLElement {
     const hero = root.querySelector('.hero');
     if (s.solar) {
       hero.innerHTML = `
-        <div class="glass solarhero">
+        <div class="glass solarhero sh-now">
           <div><div class="gtitle">Opbrengst nu</div><div class="gauge">
             <svg viewBox="0 0 120 70"><path class="track" d="M10 62 A50 50 0 0 1 110 62"/><path class="arc" d="M10 62 A50 50 0 0 1 110 62" pathLength="100"/></svg>
             <div class="gval"><span class="v">—</span><span class="u">kW</span><div class="gl"></div></div>
@@ -694,6 +694,8 @@ class Huis3dCard extends HTMLElement {
             <svg viewBox="0 0 300 80" preserveAspectRatio="none"><defs><linearGradient id="sg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffc857" stop-opacity=".55"/><stop offset="1" stop-color="#ffc857" stop-opacity="0"/></linearGradient></defs><path class="clrl"/><path class="area" fill="url(#sg)"/><path class="line"/><line class="now" y1="0" y2="80"/></svg>
             <div class="axis"><span>06</span><span>09</span><span>12</span><span>15</span><span>18</span><span>21</span></div>
           </div>
+        </div>
+        <div class="glass solarhero sh-days">
           <div class="sdays">
             <div class="sl"><span>Opbrengst per dag</span><span class="sdt"></span></div>
             <div class="sdb"></div>
@@ -1014,7 +1016,7 @@ class Huis3dCard extends HTMLElement {
   _updFlows() {
     const c = this._config; if (!this._scene || !this._flab) return;
     // ruimte onderin die door de pillen wordt bedekt: kaartjes daarboven houden
-    const rb = this.shadowRoot.querySelector('.row.bottom')?.getBoundingClientRect(), sb = this._scene.container.getBoundingClientRect();
+    const rb = (this.shadowRoot.querySelector('.sh-now') || this.shadowRoot.querySelector('.row.bottom'))?.getBoundingClientRect(), sb = this._scene.container.getBoundingClientRect();
     this._botH = rb && rb.height ? Math.max(0, sb.bottom - rb.top + 4) : 0;
     // en tussen de kaarten links en rechts
     const cl = this.shadowRoot.querySelector('.col.left')?.getBoundingClientRect(), cr = this.shadowRoot.querySelector('.col.right')?.getBoundingClientRect();
@@ -1201,6 +1203,18 @@ nav button.active { color:#fff; background: rgba(255,255,255,.12); box-shadow: 0
 .sdays .lg { display:flex; align-items:center; gap:6px; font-size:10.5px; opacity:.6; margin-top:6px; }
 .sdays .lg i { width:9px; height:9px; border-radius:2px; display:inline-block; } .sdays .lg .lself { background:#ffc857; } .sdays .lg .lexp { background:#fff1c9; margin-left:8px; }
 .sdn { margin-left:auto; }
+/* zonne-slide: twee panelen onderin over de volle breedte, links nu/vandaag, rechts per dag, even hoog */
+.hero .solarhero { flex:1 1 0; max-width:none; min-width:0; }
+.sh-now { flex-wrap:nowrap; align-items:center; }
+.sh-now .spark { flex:1 1 auto; }
+.sh-days { flex-direction:column; align-items:stretch; }
+.sh-days .sdays { border-top:0; padding-top:0; flex:1; display:flex; flex-direction:column; }
+.sh-days .sdb { flex:1; min-height:84px; }
+@media (min-width: 901px) {
+  .root[data-view="solar"] .ui { grid-template-areas: "head head head" "left mid right" "hero hero hero"; }
+  .root[data-view="solar"] .hero { grid-area: hero; align-items:stretch; justify-content:stretch; gap:14px; }
+  .root[data-view="solar"] .row.bottom { display:none; }
+}
 .navs { display:flex; gap:8px; align-items:center; pointer-events:auto; }
 .pres { display:flex; align-items:center; gap:10px; margin-left:6px; }
 .pav { display:flex; gap:10px; } .pav:empty { display:none; }
@@ -1350,7 +1364,7 @@ nav.io.off { display:none; }
   nav button { padding:8px 10px; font-size:13px; }
   .col { justify-content:flex-start; gap:10px; }
   .card { padding:12px; gap:10px; } .card .v { font-size:19px; } .card .ic { width:32px; height:32px; }
-  .hero { justify-content:stretch; align-items:stretch; } .solarhero { flex-direction:column; width:100%; gap:12px; } .spark, .spark svg { width:100%; } .solarhero { max-width:none; } .sdn { display:none; }
+  .hero { justify-content:stretch; align-items:stretch; } .solarhero { flex-direction:column; width:100%; gap:12px; } .spark, .spark svg { width:100%; } .solarhero { max-width:none; } .sdn { display:none; } .hero { flex-direction:column; gap:10px; } .sh-now { flex-direction:column; }
   .row { display:grid; grid-template-columns:1fr 1fr; } .row .card { max-width:none; }
   .hint { display:none; }
   .navs { flex-wrap:nowrap; gap:6px; } nav button > span:not(.orb) { display:none; } nav button { padding:8px 11px; } .pres, .pav { gap:7px; } .pav1, .rotb, .sunb { width:34px; height:34px; }
