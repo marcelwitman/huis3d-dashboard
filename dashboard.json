@@ -241,6 +241,16 @@
       ]
     },
     {
+      "type": "alarm",
+      "name": "Alarm",
+      "icon": "mdi:alarm-light",
+      "local": "sensor.112_egmond_aan_zee_meldingen_bewaard",
+      "local_name": "Egmond aan Zee",
+      "knrm": "sensor.112_noord_holland_meldingen_bewaard",
+      "knrm_name": "KNRM Noord-Holland",
+      "recent_minutes": 120
+    },
+    {
       "type": "flights",
       "name": "Vliegen",
       "icon": "plane",

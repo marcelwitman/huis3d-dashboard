@@ -26,6 +26,8 @@ const dirName = (deg) => DIRS[Math.round(deg / 22.5) % 16];
 
 // ---------- iconen ----------
 const P = {
+  siren: 'M7 18v-6a5 5 0 0 1 10 0v6 M5 21h14v-3H5z M12 2v2 M4.2 5.2l1.4 1.4 M19.8 5.2l-1.4 1.4 M2 11h2 M20 11h2',
+  boat: 'M3 16l2 4h14l2-4z M6 16V11h12v5 M9 11V7h6v4 M12 3v4 M2 22c2 0 3-1 5-1s3 1 5 1 3-1 5-1 3 1 5 1',
   bolt: 'M13 2L4 14h7l-1 8 9-12h-7z', flame: 'M12 2c1 4 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-6 2 1 3 3 3 3s1-3 0-7z',
   plug: 'M9 2v5 M15 2v5 M6 7h12v4a6 6 0 0 1-12 0z M12 17v5', sun: 'M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z M12 1v3 M12 20v3 M4.2 4.2l2.1 2.1 M17.7 17.7l2.1 2.1 M1 12h3 M20 12h3 M4.2 19.8l2.1-2.1 M17.7 6.3l2.1-2.1',
   drop: 'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z', gauge: 'M4 18a9 9 0 1 1 16 0 M12 13l4-4', wind: 'M3 8h11a3 3 0 1 0-3-3 M3 12h16a3 3 0 1 1-3 3 M3 16h8',
@@ -710,6 +712,93 @@ class SeaPage extends Page {
 }
 
 
+// ---------- Alarmeringen (112hier) ----------
+const DIENST = {
+  brandweer: { l: 'Brandweer', c: '#ff6b5b', h: 'Brandweer uitgerukt' },
+  ambulance: { l: 'Ambulance', c: '#ffc857', h: 'Ambulance uitgerukt' },
+  politie: { l: 'Politie', c: '#5b9bff', h: 'Politie uitgerukt' },
+  knrm: { l: 'KNRM', c: '#ff9a3c', h: 'KNRM-reddingboot uitgerukt' },
+};
+const dnst = (d) => DIENST[d] || { l: d || 'Melding', c: '#b0b8c4', h: 'Melding' };
+class AlarmPage extends Page {
+  render() {
+    const c = this.cfg;
+    const attr = '<span class="matt">bron: 112hier.nl</span>';
+    this.el.innerHTML = this.head(c.name || 'Alarm', c.subtitle || 'Hulpdiensten in Egmond en de KNRM langs de kust') + `
+      <div class="grid g4">
+        <section class="glass pn s4 astat"></section>
+        ${this.panel('s2 aloc', `${ico('siren')} ${esc(c.local_name || 'Egmond aan Zee')}`, '<div class="chips achips"></div><div class="alist"></div>', attr)}
+        ${this.panel('s2 aknrm', `${ico('boat')} ${esc(c.knrm_name || 'KNRM Noord-Holland')}`, '<div class="chips achips"></div><div class="alist"></div>', attr)}
+      </div>`;
+    this._k = null;
+  }
+  _list(id) {
+    const st = this.st(id);
+    if (!st) return { missing: true, items: [] };
+    const a = st.attributes || {};
+    const items = (a.meldingen || []).map((m) => ({ ...m, t: Date.parse(m.tijd) })).filter((m) => !isNaN(m.t)).sort((x, y) => y.t - x.t);
+    return { items, storing: a.ontvanger?.storing, sinds: a.ontvanger?.storing_sinds, unavailable: st.state === 'unavailable' };
+  }
+  _short(m, local) {
+    let t = m.tekst || dnst(m.dienst).l;
+    if (local && m.plaats) t = t.replace(new RegExp(`\\s*·\\s*naar ${m.plaats}$`), '').replace(new RegExp(`,\\s*${m.plaats}$`), '');
+    if (local && m.straat && !t.includes(m.straat)) t += ` · ${m.straat}`;
+    return t;
+  }
+  _rows(L, local, now) {
+    return L.items.map((m) => {
+      const d = dnst(m.dienst);
+      const sub = [local ? null : m.straat && m.straat !== m.plaats ? m.straat : null, m.urgentie_uitleg, m.incident?.samenvatting].filter(Boolean).join(' · ');
+      return `<a class="arow" style="--dc:${d.c}" ${m.url ? `href="${esc(m.url)}" target="_blank" rel="noopener"` : ''}><i></i><span class="mn"><b>${esc(this._short(m, local))}</b><small>${esc(sub)}</small></span><span class="mt">${m.spoed ? '<em>spoed</em>' : ''}${esc(ago(m.t, now))}</span></a>`;
+    }).join('');
+  }
+  _panel(sel, L, local, now) {
+    const box = this.el.querySelector(sel); if (!box) return;
+    const chips = box.querySelector('.achips'), list = box.querySelector('.alist');
+    const id = local ? this.cfg.local : this.cfg.knrm;
+    if (L.missing) { chips.innerHTML = ''; list.innerHTML = `<div class="empty">Sensor <code>${esc(id || '—')}</code> niet gevonden. Controleer de 112hier-integratie.</div>`; return; }
+    const d30 = L.items.filter((m) => now - m.t < 30 * 864e5);
+    if (local) {
+      const cnt = {}; d30.forEach((m) => { cnt[m.dienst] = (cnt[m.dienst] || 0) + 1; });
+      chips.innerHTML = Object.keys(DIENST).filter((k) => cnt[k]).map((k) => `<div style="--dc:${DIENST[k].c}" class="dchip"><span>${DIENST[k].l}</span><b>${cnt[k]}</b></div>`).join('') + `<div class="mspan"><span>Periode</span><b><small>afgelopen 30 dagen</small></b></div>`;
+    } else {
+      const m0 = new Date(now); m0.setDate(1); m0.setHours(0, 0, 0, 0);
+      const month = L.items.filter((m) => m.t >= +m0).length, sp = d30.filter((m) => m.spoed).length;
+      chips.innerHTML = `<div class="dchip" style="--dc:${DIENST.knrm.c}"><span>Deze maand</span><b>${month}</b></div><div><span>Afgelopen 30 dagen</span><b>${d30.length}${sp ? ` <small>${sp} met spoed</small>` : ''}</b></div>${L.items[0] ? `<div class="mspan"><span>Laatste uitruk</span><b><small>${esc(ago(L.items[0].t, now))}</small></b></div>` : ''}`;
+    }
+    list.innerHTML = L.items.length ? this._rows(L, local, now) : `<div class="mnone">${ico(local ? 'siren' : 'boat')}<span>${local ? 'Nog geen meldingen in Egmond bewaard.' : 'Nog geen KNRM-uitrukken bewaard.'}</span></div>`;
+  }
+  _status(A, B, now) {
+    const box = this.el.querySelector('.astat'); if (!box) return;
+    const win = (this.cfg.recent_minutes || 120) * 6e4;
+    if ((A.storing || A.unavailable) && (B.storing || B.unavailable)) {
+      box.className = 'glass pn s4 astat off';
+      box.innerHTML = `<div class="aico">${ico('siren')}</div><div><div class="big2">Ontvanger in storing</div><div class="sec">Er komen nu geen meldingen binnen${A.sinds ? ` (sinds ${esc(ago(Date.parse(A.sinds), now))})` : ''}. Dit betekent niet dat het rustig is.</div></div>`;
+      return;
+    }
+    const all = [...A.items.map((m) => ({ ...m, local: true })), ...B.items.filter((m) => !A.items.some((x) => x.id === m.id))].sort((x, y) => y.t - x.t);
+    const hot = all.filter((m) => now - m.t < win);
+    if (hot.length) {
+      const m = hot[0], d = dnst(m.dienst);
+      const where = m.local ? (m.straat ? `${m.straat}, ${m.plaats}` : m.plaats) : m.plaats;
+      box.className = 'glass pn s4 astat on'; box.style.setProperty('--dc', d.c);
+      box.innerHTML = `<div class="aico">${ico(m.dienst === 'knrm' ? 'boat' : 'siren')}</div><div class="atx"><div class="big2">${esc(d.h)}${m.spoed ? ' <em>spoed</em>' : ''}</div><div class="sec">${esc(where || '')} · ${hm(m.t)} (${esc(ago(m.t, now))})${m.urgentie_uitleg ? ' · ' + esc(m.urgentie_uitleg) : ''}${m.incident?.samenvatting ? ' · ' + esc(m.incident.samenvatting) : ''}</div></div>${hot.length > 1 ? `<div class="amore">+${hot.length - 1} andere melding${hot.length > 2 ? 'en' : ''}</div>` : ''}`;
+      return;
+    }
+    const lastL = A.items[0], lastK = B.items[0];
+    box.className = 'glass pn s4 astat ok'; box.style.removeProperty('--dc');
+    box.innerHTML = `<div class="aico">${ico('siren')}</div><div><div class="big2">Rustig</div><div class="sec">Geen meldingen in de afgelopen ${Math.round(win / 36e5) || 1} uur${lastL ? ` · laatste in Egmond: ${esc(ago(lastL.t, now))}` : ''}${lastK ? ` · laatste KNRM-uitruk: ${esc(ago(lastK.t, now))} (${esc(lastK.plaats || '')})` : ''}</div></div>`;
+  }
+  update() {
+    const now = +this.now(), a = this.st(this.cfg.local), b = this.st(this.cfg.knrm);
+    const k = `${a?.last_updated}|${b?.last_updated}|${Math.floor(now / 6e4)}`; if (k === this._k) return; this._k = k;
+    const A = this._list(this.cfg.local), B = this._list(this.cfg.knrm);
+    this._status(A, B, now);
+    this._panel('.aloc', A, true, now);
+    this._panel('.aknrm', B, false, now);
+  }
+}
+
 // ---------- Lichten ----------
 class LightsPage extends Page {
   constructor(...a) { super(...a); this.opt = {}; }
@@ -1087,7 +1176,7 @@ class FlightsPage extends Page {
   }
 }
 
-const TYPES = { flights: FlightsPage, lights: LightsPage, energy: EnergyPage, weather: WeatherPage, sea: SeaPage };
+const TYPES = { alarm: AlarmPage, flights: FlightsPage, lights: LightsPage, energy: EnergyPage, weather: WeatherPage, sea: SeaPage };
 // Voor het weerblok op het hoofddashboard
 export function windInfo(card, cfg) { return Page.prototype._wind.call({ cfg, st: (id) => card._st(id) }); }
 export { WX_NL, BFT, dirName, sunTimes as sunTimesFn };
@@ -1170,6 +1259,18 @@ export const PAGE_STYLE = `
 .mrow .mn { display:flex; flex-direction:column; min-width:0; flex:1; } .mrow .mn b { font-size:14px; font-weight:600; } .mrow .mn b small { font-weight:400; opacity:.7; }
 .mrow .mn > small { font-size:11.5px; opacity:.6; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .mrow .mt { font-size:11.5px; opacity:.6; white-space:nowrap; }
 .mnone { display:flex; align-items:center; gap:10px; font-size:13px; opacity:.6; padding:10px 4px; } .mnone svg { width:22px; height:22px; flex:none; }
+.astat { display:flex; align-items:center; gap:16px; padding:16px 20px; } .astat .aico { flex:none; width:48px; height:48px; border-radius:15px; display:grid; place-items:center; background: rgba(255,255,255,.08); } .astat .aico svg { width:26px; height:26px; }
+.astat.ok .aico { color:#7ed99b; } .astat.off .aico { color:#b0b8c4; } .astat .atx { flex:1; min-width:0; }
+.astat.on { background: linear-gradient(90deg, color-mix(in srgb, var(--dc) 30%, transparent), rgba(255,255,255,.06)); box-shadow: inset 4px 0 0 var(--dc); } .astat.on .aico { color:var(--dc); background: color-mix(in srgb, var(--dc) 22%, transparent); animation: apulse 1.6s ease-in-out infinite; }
+@keyframes apulse { 50% { box-shadow: 0 0 0 8px color-mix(in srgb, var(--dc) 0%, transparent), 0 0 18px var(--dc); } }
+.astat em, .arow em { font-style:normal; font-size:10.5px; font-weight:600; text-transform:uppercase; letter-spacing:.06em; padding:2px 6px; border-radius:6px; background: rgba(255,90,80,.25); color:#ff8a80; margin-right:6px; vertical-align:2px; }
+.amore { font-size:12px; opacity:.7; white-space:nowrap; }
+.achips { margin-bottom:10px; } .dchip { box-shadow: inset 3px 0 0 var(--dc); } .dchip b { color:var(--dc); }
+.alist { display:flex; flex-direction:column; gap:6px; max-height:420px; overflow-y:auto; }
+.arow { display:flex; align-items:center; gap:10px; padding:8px 12px; border-radius:12px; background: rgba(255,255,255,.05); color:inherit; text-decoration:none; min-width:0; }
+.arow i { flex:none; width:9px; height:9px; border-radius:50%; background:var(--dc); box-shadow:0 0 8px var(--dc); }
+.arow .mn { display:flex; flex-direction:column; min-width:0; flex:1; } .arow .mn b { font-size:13.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.arow .mn small { font-size:11.5px; opacity:.6; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .arow .mt { font-size:11.5px; opacity:.65; white-space:nowrap; text-align:right; }
 .gh { font-size:13px; letter-spacing:.12em; text-transform:uppercase; opacity:.7; margin:6px 2px -4px; font-weight:600; }
 .cbox { background-size:cover; background-position:center; }
 .fs { all:unset; cursor:pointer; width:26px; height:26px; display:grid; place-items:center; border-radius:8px; opacity:.75; } .fs:hover { background: rgba(255,255,255,.1); opacity:1; } .fs svg { width:16px; height:16px; }
