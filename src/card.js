@@ -6,9 +6,10 @@ import { thermoHTML, bindThermo, updThermo, climateHTML, bindClimate, updClimate
 import { feedFlightLog, FLOG, slantKm, planeName, flightLog, fcPts, extremes, moonPhase, moonName, moonSvg } from './pages.js';
 import { IdleScreen, IDLE_STYLE } from './idle.js';
 import { loadSolarDays, loadPrices, todayBalance, daySaved, cloudFactor } from './solarstats.js';
+import { loadForecast, fcLabel } from './forecast.js';
 import { makePage, PAGE_STYLE, ico, wx, windInfo, WX_NL as WXN, BFT, dirName, sunTimes } from './pages.js';
 
-const VERSION = '4.7.0';
+const VERSION = '4.8.0';
 
 // Eenvoudige lijn-iconen (fallback als ha-icon niet beschikbaar is of geen mdi: is opgegeven)
 const ICONS = {
@@ -40,6 +41,7 @@ const ICONS = {
   plane: 'M21 15.5l-8-5V4.5a1.5 1.5 0 0 0-3 0v6l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-4.5l8 2.5z',
   euro: 'M17 6.5A6.5 6.5 0 1 0 17 17.5 M4 10.5h9 M4 13.5h9',
   camera: 'M3 8h4l2-3h6l2 3h4v11H3z M12 10a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z',
+  wash: 'M5 3h14v18H5z M5 7h14 M8 5h.01 M12 10a4 4 0 1 0 0 8 4 4 0 0 0 0-8z',
 };
 
 const DEMO = {
@@ -233,6 +235,7 @@ class Huis3dCard extends HTMLElement {
   set hass(hass) {
     this._hass = hass;
     this._idle?.observe(hass);
+    if (!this._fc && !this._fcBusy && this._config) this._loadFc();
     if (this._config?.pages?.some((p) => p.type === 'flights')) feedFlightLog(hass);
     if (!this._built) { this._build(); this._fit(); }
     this._update();
@@ -333,6 +336,7 @@ class Huis3dCard extends HTMLElement {
     });
 
     try { this._thZone = +(localStorage.getItem('huis3d-thzone') || 0) || 0; } catch (e) { this._thZone = 0; }
+    try { this._eunit = localStorage.getItem('huis3d-eunit') === 'eur' ? 'eur' : 'kwh'; } catch (e) { this._eunit = 'kwh'; }
     this._scene?.dispose();
     try {
       this._scene = new HouseScene(root.querySelector('.stage'));
@@ -671,7 +675,7 @@ class Huis3dCard extends HTMLElement {
       const cd = s.cards[+el.dataset.idx];
       el.addEventListener('click', () => {
         const pi = cd.page ? this._config.pages.findIndex((p) => p.type === cd.page) : -1;
-        const si = cd.source === 'solar_now' ? this._config.slides.findIndex((x) => x.solar) : -1;
+        const si = cd.source === 'solar_now' || cd.source === 'wash_best' ? this._config.slides.findIndex((x) => x.solar) : -1;
         if (cd.toggle && cd.entity) { this._hass.callService('homeassistant', 'toggle', { entity_id: cd.entity }); return; }
         if (si >= 0) this._go(si); else if (pi >= 0) this._goPage(pi); else if (cd.entity) this._moreInfo(cd.entity);
       });
@@ -760,6 +764,18 @@ class Huis3dCard extends HTMLElement {
           case 'saved_today': { const tot = this._sdays?.days?.reduce((a, d) => a + daySaved(d.today ? { ...d, est: b.gen, exp: b.exp } : d, this._prices).eur, 0); return { v: eur(b.saved), u: '', raw: b.saved, sec: tot != null ? `${this._sdays.days.length} dagen samen ${eur(tot)}` : `zon × € ${nf(b.pI, 2)} per kWh` }; }
         }
         return { v: '—', u: '', raw: null };
+      }
+      case 'fc_tomorrow': case 'fc_today': {
+        const fc = this._fc, d = fc?.days?.[cd.source === 'fc_today' ? 0 : 1];
+        if (!d) return { v: '—', u: '', raw: null, sec: 'verwachting laden…' };
+        const pk = d.pts.reduce((a, p) => (p[1] > a[1] ? p : a), [0, 0]), pI = this._prices ? (this._prices.imp[1] + this._prices.imp[2]) / 2 : null;
+        const rem = cd.source === 'fc_today' ? Number(this._st(fc.cfg.remaining)?.state) : NaN;
+        const extra = !isNaN(rem) ? `nog ${nf(rem, 2)} kWh` : pk[1] > 5 ? `piek ~${nf(pk[1], 0)} W om ${hm(pk[0])}` : 'nauwelijks zon';
+        return { v: nf(d.total, 2), u: 'kWh', raw: d.total, sec: extra + (pI != null && d.total > 0.05 ? ` · ≈ € ${nf(d.total * pI, 2)}` : '') };
+      }
+      case 'wash_best': {
+        const L = fcLabel(this._fc); if (!L) return { v: '—', u: '', raw: null, sec: 'verwachting laden…' };
+        return { v: `${L.when} ${L.span}`, u: '', raw: L.kwh, sec: L.little ? `weinig zon (~${nf(L.kwh, 2)} kWh), tijd maakt weinig uit` : `~${nf(L.kwh, 2)} kWh zon in ${this._fc.cfg.window_hours} uur` };
       }
       case 'solar_info': return { v: `${o.panels || 4} × ${Math.round(o.peak / (o.panels || 4))}`, u: 'Wp', raw: null, sec: `${nf(o.peak / 1000, 2)} kWp · westdak ${Math.round(o.tilt)}°` };
     }
@@ -1052,6 +1068,15 @@ class Huis3dCard extends HTMLElement {
       el.dataset.tone = cd.tone || (cd.source === 'solar_now' ? 'green' : 'violet'); el.dataset.pulse = '1';
       return;
     }
+    if (cd.source === 'wash_best') {
+      const L = fcLabel(this._fc), h = this._now().getHours(), f = this._fc?.cfg || {};
+      const vis = !!L && h >= (cd.from ?? 6) && h < (cd.until ?? 22) && !(cd.hide_little && L.little);
+      el.style.display = vis ? '' : 'none'; if (!vis) return;
+      el.querySelector('b').textContent = `${L.when} ${L.span}`;
+      el.querySelector('small').textContent = L.little ? (cd.name ? cd.name + ' · ' : '') + 'weinig zon' : `${cd.name || 'Wassen op zon'} · ~${nf(L.kwh, 2)} kWh`;
+      el.dataset.tone = L.little ? 'dim' : (cd.tone || 'green'); delete el.dataset.pulse;
+      return;
+    }
     const vis = chipVisible(this, cd);
     el.style.display = vis ? '' : 'none'; if (!vis) return;
     let v, name = cd.name || '', tone = '';
@@ -1106,6 +1131,19 @@ class Huis3dCard extends HTMLElement {
     if (this._pageObj && this._hass) this._pageObj.update();
     const s = this._config?.slides[this._slide];
     if (s?.solar) { this._loadHistory(s.solar); this._loadSolarDays(); }
+    this._loadFc();
+  }
+
+  // zonverwachting: elke 15 min opnieuw (Forecast.Solar zelf ververst ongeveer elk uur)
+  async _loadFc() {
+    if (!this._hass || this._fcBusy || !this._solarCfg()) return;
+    if (this._fc && Date.now() - this._fc.ts < 15 * 60e3) return;
+    this._fcBusy = true;
+    try {
+      if (!this._prices) this._prices = await loadPrices(this._hass, this._solarCfg());
+      await loadForecast(this, this._config.solar_forecast);
+    } catch (e) { /* geen verwachting */ }
+    this._fcBusy = false; this._update();
   }
 }
 

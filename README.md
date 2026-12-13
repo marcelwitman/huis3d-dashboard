@@ -16,3 +16,9 @@ subtitle: ...                # lokale sleutels gaan voor
 page_overrides:
   energy: { notes: ... }     # aanvulling per tabblad
 ```
+
+## Zonverwachting, kosten en houtkachel
+- `solar_forecast` (bovenin `dashboard.json`): sensoren van de Forecast.Solar-integratie. De kaart verdeelt het dagtotaal over de dag met de zonnestand en de bewolking uit de uurverwachting, en zoekt het beste blok van `window_hours` uur (tussen `earliest` en `latest`). Bronnen: `source: fc_tomorrow`, `fc_today` en `wash_best` (chip of kaart; `hide_little: true` verbergt de chip als er minder dan `min_kwh` zon in dat blok zit).
+- Energie-tabblad: knop kWh/€ rechtsboven (onthouden per apparaat). Tarieven komen uit de Energie-instellingen van HA (stroom: gemiddelde van normaal en dal), of uit `price_electricity` / `price_gas` op de energiepagina.
+- `devices[].energy` + `room`: per verbruiker vandaag, gisteren, deze en vorige maand; apparaten met `room` vormen samen 'Verwarming per kamer'.
+- `fireplace` op de energiepagina: `hours` is een History Stats-sensor (tijd 'aan' vandaag, state_class total_increasing), zodat de teller in de langetermijnstatistiek blijft. Besparing = verbruik van `heaters` op hetzelfde uur zonder vuur (gemiddelde van `baseline_days` dagen) min het echte verbruik tijdens het stoken.

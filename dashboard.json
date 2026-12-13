@@ -156,33 +156,53 @@
       "devices": [
         {
           "entity": "sensor.keuken_wasmachine_vermogen",
-          "name": "Wasmachine"
+          "name": "Wasmachine",
+          "energy": "sensor.keuken_wasmachine_energie"
         },
         {
           "entity": "sensor.keuken_droger_vermogen",
-          "name": "Droger"
+          "name": "Droger",
+          "energy": "sensor.keuken_droger_energie"
         },
         {
           "entity": "sensor.ir_paneel_keuken_vermogen",
-          "name": "IR-paneel keuken"
+          "name": "IR-paneel keuken",
+          "energy": "sensor.ir_paneel_keuken_totaal_energieverbruik",
+          "room": "Keuken"
         },
         {
           "entity": "sensor.badkamer_badkamer_verwarming_plug_vermogen",
-          "name": "Verwarming badkamer"
+          "name": "Verwarming badkamer",
+          "energy": "sensor.badkamer_badkamer_verwarming_plug_energie",
+          "room": "Badkamer"
         },
         {
           "entity": "sensor.stekker_verwarming_vermogen",
-          "name": "Verwarming stekker"
+          "name": "Kachel woonkamer",
+          "energy": "sensor.stekker_verwarming_energie",
+          "room": "Woonkamer"
         },
         {
           "entity": "sensor.buitenlampjes_vermogen",
-          "name": "Lichtsnoer tuin"
+          "name": "Lichtsnoer tuin",
+          "energy": "sensor.buitenlampjes_totaal_energieverbruik"
         },
         {
           "entity": "sensor.smart_switch_vermogen",
-          "name": "Smart switch"
+          "name": "Ventilator badkamer",
+          "energy": "sensor.smart_switch_totaal_energieverbruik"
         }
-      ]
+      ],
+      "fireplace": {
+        "entity": "input_boolean.houtkachel_brandt",
+        "hours": "sensor.houtkachel_brandt_vandaag",
+        "heaters": [
+          "sensor.stekker_verwarming_energie"
+        ],
+        "season_start": "10-01",
+        "min_hours": 0.5,
+        "baseline_days": 28
+      }
     },
     {
       "type": "weather",
@@ -433,6 +453,13 @@
           "position": "bottom"
         },
         {
+          "source": "wash_best",
+          "name": "Wassen op zon",
+          "icon": "wash",
+          "position": "bottom",
+          "hide_little": true
+        },
+        {
           "source": "done",
           "entity": "binary_sensor.wasmachine_draait",
           "name": "Wasmachine",
@@ -513,11 +540,32 @@
           "name": "Bespaard vandaag",
           "icon": "euro",
           "position": "right"
+        },
+        {
+          "source": "fc_tomorrow",
+          "name": "Zon morgen (verwachting)",
+          "icon": "sun",
+          "position": "left"
+        },
+        {
+          "source": "wash_best",
+          "name": "Beste wasmoment",
+          "icon": "wash",
+          "position": "right"
         }
       ]
     }
   ],
   "fireplace": {
     "entity": "input_boolean.houtkachel_brandt"
+  },
+  "solar_forecast": {
+    "today": "sensor.solar_production_forecast_geschatte_energieproductie_vandaag",
+    "remaining": "sensor.solar_production_forecast_geschatte_energieproductie_resterend_vandaag",
+    "tomorrow": "sensor.solar_production_forecast_geschatte_energieproductie_morgen",
+    "window_hours": 2,
+    "earliest": 7,
+    "latest": 21,
+    "min_kwh": 0.3
   }
 }
