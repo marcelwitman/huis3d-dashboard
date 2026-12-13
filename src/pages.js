@@ -105,7 +105,7 @@ export function timeChart(w, h, { x0, x1, series, fmt = (v) => nf(v, 0), xticks 
   return s + '</svg>';
 }
 // Staafgrafiek per dag: items = [{label, v, hi}]
-export function barChart(w, h, items, { color = '#6fb2ff', fmt = (v) => nf(v, 0), avg = true, top } = {}) {
+export function barChart(w, h, items, { color = '#6fb2ff', fmt = (v) => nf(v, 0), avg = true, top, dim = 0.55 } = {}) {
   const pad = { l: 40, r: 10, t: 16, b: 22 };
   const vmax = niceMax(Math.max(0.001, ...items.map((i) => i.v || 0)) * 1.08);
   const n = items.length, bw = (w - pad.l - pad.r) / n, Y = (v) => h - pad.b - (v / vmax) * (h - pad.t - pad.b);
@@ -113,7 +113,7 @@ export function barChart(w, h, items, { color = '#6fb2ff', fmt = (v) => nf(v, 0)
   const every = Math.ceil(n / Math.max(1, Math.floor((w - 50) / 34)));
   items.forEach((it, i) => {
     const x = pad.l + i * bw + bw * 0.18, bwi = bw * 0.64, v = it.v || 0, y = Y(v);
-    s += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bwi.toFixed(1)}" height="${Math.max(0, Y(0) - y).toFixed(1)}" rx="${Math.min(4, bwi / 3)}" fill="${color}" opacity="${it.hi ? 1 : 0.55}"><title>${esc(it.title || it.label)}: ${fmt(v)}</title></rect>`;
+    s += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bwi.toFixed(1)}" height="${Math.max(0, Y(0) - y).toFixed(1)}" rx="${Math.min(4, bwi / 3)}" fill="${color}" opacity="${it.hi ? 1 : dim}"><title>${esc(it.title || it.label)}: ${fmt(v)}</title></rect>`;
     if (it.hi && top) s += `<text class="bt" x="${x + bwi / 2}" y="${y - 5}" text-anchor="middle">${top(v)}</text>`;
     if ((n - 1 - i) % every === 0) s += `<text class="xt" x="${x + bwi / 2}" y="${h - 6}" text-anchor="middle">${esc(it.label)}</text>`;
   });
@@ -134,7 +134,7 @@ export function groupChart(w, h, cats, series, { dec = 0, minLabel = 0 } = {}) {
       const v = se.vals[i]; if (v == null) return;
       const x = gx + j * bw + 1, y = Y(v), hh = Math.max(0, Y(0) - y);
       s += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${(bw - 2).toFixed(1)}" height="${hh.toFixed(1)}" rx="3" fill="${se.color}"><title>${esc(se.name)} ${cat}: ${nf(v, dec)}</title></rect>`;
-      if (v >= minLabel && bw >= 15 && hh > 34) s += `<text class="vl" transform="translate(${x + bw / 2 + 3.5} ${y + hh / 2}) rotate(-90)" text-anchor="middle">${nf(v, dec)}</text>`;
+      if (v >= minLabel && bw >= 15 && hh > 34) s += `<text class="vl" fill="${se.lc || '#fff'}" transform="translate(${x + bw / 2 + 3.5} ${y + hh / 2}) rotate(-90)" text-anchor="middle">${nf(v, dec)}</text>`;
     });
     s += `<text class="xt" x="${pad.l + i * gw + gw / 2}" y="${h - 6}" text-anchor="middle">${cat}</text>`;
   });
@@ -259,39 +259,97 @@ class Page {
 }
 
 // ---------- Energie ----------
+// Stroom links, gas rechts. Vermogen vandaag uit de 5-minutengemiddelden van HA, opgesplitst per meetstekker.
+// stroom = geel, gas = oranje; verbruikers in tinten geel zodat ze bij elkaar blijven horen
+const EL = '#ffd27a', GAS = '#ff9f6b';
+const DEV_COLORS = ['#ffd27a', '#e0a63c', '#fff0c2', '#b8862f', '#f5c35c', '#8f6b2c', '#ffe39a', '#cf9a45'];
+const DAY = 864e5, B5 = 300e3;
+const kw = (w) => (Math.abs(w) >= 1000 ? `${nf(w / 1000, Math.abs(w) >= 10000 ? 1 : 2)} kW` : `${nf(w, 0)} W`);
+const dshort = (t) => new Date(t).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' }).replace('.', '');
+
+// Gestapelde vermogensgrafiek: lagen = [{name, color, vals}], total = netto afname (negatief = teruglevering)
+export function powerChart(w, h, { x0, total, layers, solar, now }) {
+  const pad = { l: 46, r: 10, t: 10, b: 22 }, n = total.length;
+  const pos = total.map((v) => (v == null ? null : Math.max(0, v))), neg = total.map((v) => (v == null ? null : Math.min(0, v)));
+  const sMax = Math.max(0, ...(solar || []).map((p) => p[1]));
+  const top = Math.max(400, ...pos.filter((v) => v != null), sMax) * 1.06, unit = top <= 2000 ? 500 : top <= 6000 ? 1000 : 2000;
+  const vmax = Math.ceil(top / unit) * unit;
+  const nMin = Math.min(0, ...neg.filter((v) => v != null)), vmin = nMin < -30 ? -Math.ceil((-nMin * 1.1) / (unit / 2)) * (unit / 2) : 0;
+  const X = (t) => pad.l + ((t - x0) / DAY) * (w - pad.l - pad.r), Y = (v) => pad.t + ((vmax - v) / (vmax - vmin)) * (h - pad.t - pad.b);
+  const Xi = (i) => X(x0 + (i + 0.5) * B5);
+  let s = `<svg width="${w}" height="${h}" class="chart pchart">`;
+  const ticks = [vmin, ...Array.from({ length: vmax / unit + 1 }, (_, i) => i * unit)].filter((v, i, a) => a.indexOf(v) === i);
+  for (const v of ticks) s += `<line class="gl${v === 0 ? ' zl' : ''}" x1="${pad.l}" x2="${w - pad.r}" y1="${Y(v)}" y2="${Y(v)}"/><text class="yt" x="${pad.l - 6}" y="${Y(v) + 3.5}" text-anchor="end">${Math.abs(v) >= 1000 ? nf(v / 1000, Math.abs(v) % 1000 ? 1 : 0) + ' kW' : nf(v, 0) + ' W'}</text>`;
+  for (let hh = 0; hh <= 24; hh += 3) s += `<text class="xt" x="${X(x0 + hh * 3600e3)}" y="${h - 6}" text-anchor="middle">${String(hh).padStart(2, '0')}</text>`;
+  // aaneengesloten stukken met data
+  const runs = []; let cur = null;
+  for (let i = 0; i < n; i++) { if (total[i] == null) { cur = null; continue; } if (!cur) runs.push(cur = []); cur.push(i); }
+  const band = (lo, hi, run) => { let d = ''; run.forEach((i, k) => { d += `${k ? 'L' : 'M'}${Xi(i).toFixed(1)} ${Y(hi[i]).toFixed(1)}`; }); for (let k = run.length - 1; k >= 0; k--) d += `L${Xi(run[k]).toFixed(1)} ${Y(lo[run[k]]).toFixed(1)}`; return d + 'Z'; };
+  const line = (vals, run) => run.map((i, k) => `${k ? 'L' : 'M'}${Xi(i).toFixed(1)} ${Y(vals[i]).toFixed(1)}`).join('');
+  let base = Array(n).fill(0);
+  layers.forEach((L) => {
+    const top = base.map((b, i) => b + (L.vals[i] || 0));
+    for (const r of runs) s += `<path d="${band(base, top, r)}" fill="${L.color}" opacity="${L.op ?? 0.82}"/>`;
+    base = top;
+  });
+  for (const r of runs) {
+    s += `<path d="${line(pos, r)}" fill="none" stroke="#fff4d6" stroke-width="1.5" stroke-linejoin="round" opacity=".9"/>`;
+    if (vmin < 0) s += `<path d="${band(Array(n).fill(0), neg, r)}" fill="#6fdc9a" opacity=".55"/>`;
+  }
+  if (solar?.length > 1) s += `<path d="${solar.map((p, i) => `${i ? 'L' : 'M'}${X(p[0]).toFixed(1)} ${Y(p[1]).toFixed(1)}`).join('')}" fill="none" stroke="#ffffff" stroke-width="1.4" stroke-dasharray="4 4" opacity=".55"/>`;
+  if (now != null) s += `<line class="nowl" x1="${X(now)}" x2="${X(now)}" y1="${pad.t}" y2="${h - pad.b}"/>`;
+  s += `<line class="cur" x1="0" x2="0" y1="${pad.t}" y2="${h - pad.b}" style="display:none"/>`;
+  return { svg: s + '</svg>', X, pad, w };
+}
+
 class EnergyPage extends Page {
   render() {
-    const c = this.cfg;
-    this.range = this.range || 14; this.ym = this.ym || 'el';
+    const c = this.cfg, st = this.hasStats();
+    this.range = this.range || 14; this.hidden = this.hidden || { el: new Set(), gas: new Set() };
     this.el.innerHTML = this.head(c.name || 'Energie', 'Stroom, gas en zonnepanelen') + `
-      <div class="grid g4">
-        ${this.tile('power', 'plug', 'Vermogen nu', '#7fd1ff')}
-        ${this.tile('el', 'bolt', 'Stroom vandaag', '#ffd27a')}
-        ${this.tile('gas', 'flame', 'Gas vandaag', '#ff9f6b')}
-        ${this.tile('sol', 'solar', c.solar_today ? 'Zon vandaag' : 'Zon vandaag (schatting)', '#ffc857')}
-        ${this.panel('s3 pday', 'Vermogen vandaag', '<div class="ch" data-ch="day"></div><div class="lg"><i style="background:#7fd1ff"></i>Verbruik <i style="background:#ffc857"></i>Zon, heldere lucht</div>')}
-        ${this.panel('s1 pdev', 'Verbruikers nu', '<div class="devs"></div>')}
-        ${this.panel('s2 pel', 'Stroom per dag', '<div class="ch" data-ch="el"></div><div class="lg sum" data-s="el"></div>', this.seg())}
-        ${this.panel('s2 pgas', 'Gas per dag', '<div class="ch" data-ch="gas"></div><div class="lg sum" data-s="gas"></div>')}
-        ${this.hasStats() ? this.panel('s4 pyears', this.ym === 'gas' ? 'Gas per maand, per jaar' : 'Stroom per stookseizoen (okt t/m apr)', '<div class="ylg"></div><div class="ch" data-ch="years"></div><div class="ytot"></div>', this.seg('ym', [['el', 'Stroom'], ['gas', 'Gas']], this.ym)) : ''}
-        ${c.notes ? this.panel('s4 pnotes', 'Wat veranderde er', this.notes(c.notes)) : ''}
-      </div>`;
+      <div class="esplit">
+        <div class="ecol">
+          <div class="eh" style="--ec:#ffd27a">${ico('bolt')}<span>Stroom</span></div>
+          <div class="grid etl3">
+            ${this.tile('power', 'plug', 'Vermogen nu', EL)}
+            ${this.tile('el', 'bolt', 'Vandaag', EL)}
+            ${this.tile('sol', 'solar', c.solar_today ? 'Zon vandaag' : 'Zon (schatting)', EL)}
+          </div>
+          ${st ? this.panel('pcmp', 'Stroom t.o.v. vorig jaar', '<div class="yoy" data-k="el"></div>') : ''}
+          ${this.panel('pday', 'Vermogen vandaag', '<div class="ch pc" data-ch="day"></div><div class="plg"></div><div class="psum"></div>')}
+          ${this.panel('pdev', 'Verbruikers nu', '<div class="devs"></div>')}
+          ${this.panel('pel', 'Stroom per dag', '<div class="ch" data-ch="el"></div><div class="lg sum" data-s="el"></div>', this.seg())}
+          ${st ? this.panel('pyears', 'Stroom per stookseizoen (okt t/m apr)', '<div class="ylg" data-y="el"></div><div class="ch" data-ch="y-el"></div><div class="ytot" data-y="el"></div>') : ''}
+        </div>
+        <div class="ecol">
+          <div class="eh" style="--ec:#ff9f6b">${ico('flame')}<span>Gas</span></div>
+          <div class="grid etl2">
+            ${this.tile('gas', 'flame', 'Vandaag', GAS)}
+            ${this.tile('gasm', 'flame', 'Deze maand', GAS)}
+          </div>
+          ${st ? this.panel('pcmp', 'Gas t.o.v. vorig jaar', '<div class="yoy" data-k="gas"></div>') : ''}
+          ${c.gas_stats ? this.panel('pgh', 'Gas vandaag per uur', '<div class="ch" data-ch="gh"></div><div class="lg sum" data-s="gh"></div>') : ''}
+          ${this.panel('pgas', 'Gas per dag', '<div class="ch" data-ch="gas"></div><div class="lg sum" data-s="gas"></div>', this.seg())}
+          ${st ? this.panel('pyears', 'Gas per maand, per jaar', '<div class="ylg" data-y="gas"></div><div class="ch" data-ch="y-gas"></div><div class="ytot" data-y="gas"></div>') : ''}
+        </div>
+      </div>
+      ${c.notes ? `<div class="grid g4" style="margin-top:14px">${this.panel('s4 pnotes', 'Wat veranderde er', this.notes(c.notes))}</div>` : ''}`;
     const map = { power: c.power, el: c.electricity_today, gas: c.gas_today, sol: c.solar_today };
     for (const [k, id] of Object.entries(map)) this.onClickMore(`.tile[data-k="${k}"]`, id);
     this.el.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => {
       const y = this.el.closest('.dash')?.scrollTop ?? this.el.scrollTop;
-      if (b.dataset.g === 'range') this.range = +b.dataset.v; else { this.ym = b.dataset.v; this.hidden = new Set(); }
-      this.render(); this.update(); this.el.scrollTop = y;
+      this.range = +b.dataset.v; this.render(); this.update(); this.el.scrollTop = y;
     }));
     this.watchSize();
     this.load();
   }
-  seg(g = 'range', opts = [[7, '7 dagen'], [14, '14 dagen'], [30, '30 dagen']], cur = this.range) { return `<div class="seg">${opts.map(([v, l]) => `<button data-g="${g}" data-v="${v}" class="${cur === v ? 'on' : ''}">${l}</button>`).join('')}</div>`; }
+  seg(g = 'range', opts = [[7, '7 d'], [14, '14 d'], [30, '30 d']], cur = this.range) { return `<div class="seg">${opts.map(([v, l]) => `<button data-g="${g}" data-v="${v}" class="${cur === v ? 'on' : ''}">${l}</button>`).join('')}</div>`; }
   hasStats() { const c = this.cfg; return !!(c.electricity_stats || c.gas_stats || c.history_before); }
   notes(n) {
     const tbl = (head, rows) => `<table class="nt"><thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${[].concat(r.when ?? r[0], r.what ?? r[1], r.effect ?? r[2] ?? []).slice(0, head.length).map((x) => `<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
     return `<div class="notes">${n.changes ? `<div>${tbl(['Wanneer', 'Wijziging', 'Effect'], n.changes)}</div>` : ''}${n.away ? `<div><div class="nsub">Afwezig (lager verbruik in die periode)</div>${tbl(['Wanneer', 'Reis'], n.away)}</div>` : ''}</div>`;
   }
+  ws(msg) { return this.hass?.demoWS ? this.hass.demoWS(msg) : this.hass?.callWS ? this.hass.callWS(msg) : {}; }
   // Dagwaarden uit de statistieken; voor de overstapdatum uit de oude bron (bv. Greenchoice)
   async dayMap(kind, start, end) {
     const c = this.cfg, ids = [].concat(c[(kind === 'el' ? 'electricity' : 'gas') + '_stats'] || []), hb = c.history_before || {}, old = hb[kind === 'el' ? 'electricity' : 'gas'];
@@ -301,65 +359,184 @@ class EnergyPage extends Page {
     const msg = { type: 'recorder/statistics_during_period', start_time: new Date(start).toISOString(), end_time: new Date(end).toISOString(), statistic_ids: [...ids, ...(old ? [old] : [])], period: 'day', types: ['change'] };
     const m = new Map();
     try {
-      const r = this.hass?.demoWS ? this.hass.demoWS(msg) : this.hass?.callWS ? await this.hass.callWS(msg) : {};
+      const r = await this.ws(msg);
       const add = (id, before) => (r[id] || []).forEach((p) => { const t = typeof p.start === 'number' ? p.start : Date.parse(p.start); if ((t < cut) === before && p.change != null) { const d = new Date(t); d.setHours(0, 0, 0, 0); m.set(+d, (m.get(+d) || 0) + p.change); } });
       ids.forEach((id) => add(id, false)); if (old) add(old, true);
     } catch (e) { /* geen statistieken */ }
     this.cache[key] = { ts: Date.now(), m };
     return m;
   }
-  async loadYears() {
-    const now = new Date(this.now()), mode = this.ym || 'el';
-    let start, end = +now, series = [], cats;
+  // Alle dagwaarden vanaf ruim twee jaar terug (voor seizoenen, jaren en de vergelijking)
+  async longMap(kind) {
+    const now = new Date(this.now()), d0 = new Date(now); d0.setHours(0, 0, 0, 0);
+    const cs = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1;
+    const start = Math.min(+new Date(cs - 2, 9, 1), +new Date(now.getFullYear() - 2, 0, 1));
+    return this.dayMap(kind, start, +d0 + DAY);
+  }
+  // ---------- t.o.v. vorig jaar ----------
+  compare(kind, m) {
+    const box = this.el.querySelector(`.yoy[data-k="${kind}"]`); if (!box) return;
+    if (!m || !m.size) { box.innerHTML = '<div class="empty">Nog geen statistieken beschikbaar.</div>'; return; }
+    const unit = kind === 'el' ? 'kWh' : 'm³', d0 = new Date(this.now()); d0.setHours(0, 0, 0, 0);
+    const first = Math.min(...m.keys()), ly = (t) => { const d = new Date(t); d.setFullYear(d.getFullYear() - 1); return +d; };
+    const sum = (a, b) => { let s = 0; for (const [t, v] of m) if (t >= a && t < b) s += v; return s; };
+    const y = d0.getFullYear(), cs = d0.getMonth() >= 6 ? y : y - 1;
+    const back = kind === 'el' ? 7 : 30;
+    const periods = [
+      [`Laatste ${back} dagen`, +d0 - back * DAY],
+      ['Deze maand', +new Date(y, d0.getMonth(), 1)],
+      ['Stookseizoen', +new Date(cs, 9, 1)],
+      ['Dit jaar', +new Date(y, 0, 1)],
+    ];
+    const rows = periods.map(([name, a]) => {
+      const b = +d0, days = Math.round((b - a) / DAY);
+      if (days < 1) return `<div class="yr"><div class="yl"><b>${name}</b><small>nog geen hele dag</small></div><div class="yv"></div><div class="yb"></div></div>`;
+      const now = sum(a, b), la = ly(a), lb = ly(b), prev = sum(la, lb), ok = first <= la + 3 * DAY && prev > 0;
+      const pct = ok ? Math.round(((now - prev) / prev) * 100) : null, dec = kind === 'gas' || now < 100 ? 1 : 0;
+      const span = `${dshort(a)} – ${dshort(b - DAY)}`;
+      const bw = ok ? Math.max(now, prev) : 1;
+      return `<div class="yr" title="${esc(span)} vergeleken met dezelfde dagen in ${new Date(la).getFullYear()}${new Date(lb - DAY).getFullYear() !== new Date(la).getFullYear() ? '/' + String(new Date(lb - DAY).getFullYear()).slice(2) : ''}">
+        <div class="yl"><b>${name}</b><small>${span} · ${days} ${days === 1 ? 'dag' : 'dagen'}</small></div>
+        <div class="yv"><div class="ybar"><i style="width:${(now / bw) * 100}%;background:var(--cc)"></i></div><div class="ybar ly"><i style="width:${ok ? (prev / bw) * 100 : 0}%"></i></div>
+          <div class="yn"><span><b>${nf(now, dec)}</b> ${unit}</span><span>${ok ? `vorig jaar ${nf(prev, dec)}` : 'geen data vorig jaar'}</span></div></div>
+        <div class="yb">${pct == null ? '' : `<span class="badge ${pct > 0 ? 'more' : pct < 0 ? 'less' : ''}">${pct > 0 ? '▲' : pct < 0 ? '▼' : '='} ${pct > 0 ? '+' : ''}${pct}%</span><small>${pct > 0 ? 'meer' : pct < 0 ? 'minder' : 'gelijk'}</small>`}</div></div>`;
+    }).join('');
+    box.style.setProperty('--cc', kind === 'el' ? EL : GAS);
+    box.innerHTML = rows + `<div class="yfoot">T/m gisteren, vergeleken met dezelfde kalenderdagen een jaar eerder. Het weer telt mee: een koudere periode geeft vanzelf meer verbruik.</div>`;
+  }
+  // ---------- seizoenen / jaren ----------
+  years(mode, m) {
+    const now = new Date(this.now());
+    let series, cats;
     if (mode === 'el') {
       const cs = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1;
-      start = +new Date(cs - 2, 9, 1);
       cats = ['okt', 'nov', 'dec', 'jan', 'feb', 'mrt', 'apr'];
-      series = [2, 1, 0].map((k) => ({ y: cs - k, s0: +new Date(cs - k, 9, 1), name: `${String(cs - k).slice(2)}/${String(cs - k + 1).slice(2)}`, vals: Array(7).fill(null) }));
-      var m = await this.dayMap('el', start, end); if (!m) return;
-      for (const [t, v] of m) { const d = new Date(t), S = series.find((x) => (d >= new Date(x.y, 9, 1) && d < new Date(x.y + 1, 4, 1))); if (!S) continue; const i = (d.getFullYear() - S.y) * 12 + d.getMonth() - 9; S.vals[i] = (S.vals[i] || 0) + v; }
+      series = [2, 1, 0].map((k) => ({ y: cs - k, s0: +new Date(cs - k, 9, 1), e0: +new Date(cs - k + 1, 4, 1), name: `${String(cs - k).slice(2)}/${String(cs - k + 1).slice(2)}`, vals: Array(7).fill(null) }));
+      for (const [t, v] of m) { const d = new Date(t), S = series.find((x) => t >= x.s0 && t < x.e0); if (!S) continue; const i = (d.getFullYear() - S.y) * 12 + d.getMonth() - 9; S.vals[i] = (S.vals[i] || 0) + v; }
     } else {
-      const y = now.getFullYear(); start = +new Date(y - 2, 0, 1);
+      const y = now.getFullYear();
       cats = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
-      series = [2, 1, 0].map((k) => ({ y: y - k, s0: +new Date(y - k, 0, 1), name: String(y - k), vals: Array(12).fill(null) }));
-      var m = await this.dayMap('gas', start, end); if (!m) return;
+      series = [2, 1, 0].map((k) => ({ y: y - k, s0: +new Date(y - k, 0, 1), e0: +new Date(y - k + 1, 0, 1), name: String(y - k), vals: Array(12).fill(null) }));
       for (const [t, v] of m) { const d = new Date(t), S = series.find((x) => x.y === d.getFullYear()); if (S) S.vals[d.getMonth()] = (S.vals[d.getMonth()] || 0) + v; }
     }
-    ['#90a4ae', '#ffa726', '#43a047'].forEach((col, i) => { series[i].color = col; });
-    // zelfde periode: vanaf het begin van elk seizoen/jaar evenveel dagen als het lopende nu telt
-    const cur = series[series.length - 1], dayN = Math.floor((+now - cur.s0) / 864e5);
+    (mode === 'el' ? ['#6e5c36', '#b08f4c', EL] : ['#6e4634', '#b06e4e', GAS]).forEach((col, i) => { series[i].color = col; series[i].lc = i === 2 ? '#2a2112' : '#fff'; });
+    const cur = series[series.length - 1], dayN = Math.floor((+now - cur.s0) / DAY);
     for (const S of series) {
-      const d0 = new Date(S.s0), until = new Date(d0); until.setDate(until.getDate() + dayN);
+      const until = new Date(S.s0); until.setDate(until.getDate() + dayN);
       let tot = 0, same = 0, first = Infinity;
-      for (const [t, v] of m) { if (t < S.s0) continue; const inS = mode === 'el' ? t < +new Date(S.y + 1, 4, 1) : new Date(t).getFullYear() === S.y; if (!inS) continue; tot += v; if (t < +until) same += v; first = Math.min(first, t); }
-      Object.assign(S, { tot, same, complete: first - S.s0 < 3 * 864e5 });
+      for (const [t, v] of m) { if (t < S.s0 || t >= S.e0) continue; tot += v; if (t < +until) same += v; first = Math.min(first, t); }
+      Object.assign(S, { tot, same, complete: first - S.s0 < 3 * DAY });
     }
-    this.years = { mode, cats, series, unit: mode === 'el' ? 'kWh' : 'm³', until: new Date(cur.s0 + dayN * 864e5) };
-    this.drawYears();
+    this.yr = this.yr || {};
+    this.yr[mode] = { mode, cats, series, unit: mode === 'el' ? 'kWh' : 'm³', until: new Date(cur.s0 + dayN * DAY) };
+    this.drawYears(mode);
   }
-  drawYears() {
-    const Y = this.years, box = this.el.querySelector('[data-ch="years"]'); if (!box || !Y) return;
-    this.hidden = this.hidden || new Set();
-    const lg = this.el.querySelector('.ylg');
-    lg.innerHTML = Y.series.map((s, i) => `<button data-i="${i}" class="${this.hidden.has(i) ? 'off' : ''}"><i style="background:${s.color}"></i>${esc(s.name)}</button>`).join('') + '<span>Tik om een ' + (Y.mode === 'el' ? 'seizoen' : 'jaar') + ' aan of uit te zetten</span>';
-    lg.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { const i = +b.dataset.i; this.hidden.has(i) ? this.hidden.delete(i) : this.hidden.add(i); this.drawYears(); }));
-    const vis = Y.series.filter((_, i) => !this.hidden.has(i));
-    box.innerHTML = groupChart(this.w('[data-ch="years"]'), 300, Y.cats, vis, { dec: Y.mode === 'el' ? 0 : 1, minLabel: Y.mode === 'el' ? 120 : 6 });
-    // totalen: het lopende seizoen/jaar tot nu, de eerdere over dezelfde periode
+  drawYears(mode) {
+    const Y = this.yr?.[mode], box = this.el.querySelector(`[data-ch="y-${mode}"]`); if (!box || !Y) return;
+    const hid = this.hidden[mode], lg = this.el.querySelector(`.ylg[data-y="${mode}"]`);
+    lg.innerHTML = Y.series.map((s, i) => `<button data-i="${i}" class="${hid.has(i) ? 'off' : ''}"><i style="background:${s.color}"></i>${esc(s.name)}</button>`).join('');
+    lg.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { const i = +b.dataset.i; hid.has(i) ? hid.delete(i) : hid.add(i); this.drawYears(mode); }));
+    const vis = Y.series.filter((_, i) => !hid.has(i));
+    box.innerHTML = groupChart(this.w(`[data-ch="y-${mode}"]`), 240, Y.cats, vis, { dec: mode === 'el' ? 0 : 0, minLabel: mode === 'el' ? 150 : 999 });
     const cur = Y.series[Y.series.length - 1], lbl = Y.until.toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' });
     const rows = Y.series.map((s, i) => { const isCur = i === Y.series.length - 1; const diff = !isCur && s.complete && s.same > 0 ? Math.round(((cur.same - s.same) / s.same) * 100) : null; return `<tr><td><i style="background:${s.color}"></i>${esc(s.name)}</td><td>${s.tot ? nf(s.tot, 0) + ' ' + Y.unit : '—'}${s.tot && !s.complete ? ' <span class="nowtag">onvolledig</span>' : ''}</td><td>${s.same ? nf(s.same, 0) + ' ' + Y.unit : '—'}</td><td>${isCur ? '<span class="nowtag">lopend</span>' : diff != null ? `<span class="${diff > 0 ? 'more' : 'less'}">nu ${diff > 0 ? '+' : ''}${diff}%</span>` : ''}</td></tr>`; }).join('');
-    this.el.querySelector('.ytot').innerHTML = `<table class="tt"><thead><tr><th>${Y.mode === 'el' ? 'Seizoen' : 'Jaar'}</th><th>Totaal</th><th>Zelfde periode (t/m ${lbl})</th><th>Verschil</th></tr></thead><tbody>${rows}</tbody></table>`;
+    this.el.querySelector(`.ytot[data-y="${mode}"]`).innerHTML = `<table class="tt"><thead><tr><th>${mode === 'el' ? 'Seizoen' : 'Jaar'}</th><th>Totaal</th><th>T/m ${lbl}</th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
+  }
+  // ---------- vermogen vandaag ----------
+  async loadPower(d0) {
+    const c = this.cfg, devs = (c.devices || []).map((d, i) => ({ ...d, color: d.color || DEV_COLORS[i % DEV_COLORS.length] }));
+    this.devCols = Object.fromEntries(devs.map((d) => [d.entity, d.color]));
+    const ids = [c.power, ...devs.map((d) => d.entity)].filter(Boolean), n = 288;
+    const grid = Object.fromEntries(ids.map((id) => [id, Array(n).fill(null)]));
+    let any = false;
+    try {
+      const r = await this.ws({ type: 'recorder/statistics_during_period', start_time: new Date(d0).toISOString(), end_time: new Date(+this.now()).toISOString(), statistic_ids: ids, period: '5minute', types: ['mean'] });
+      for (const id of ids) for (const p of r?.[id] || []) { const t = typeof p.start === 'number' ? p.start : Date.parse(p.start), i = Math.round((t - d0) / B5); if (i >= 0 && i < n && p.mean != null) { grid[id][i] = p.mean * (this.st(id)?.attributes.unit_of_measurement === 'kW' ? 1000 : 1); if (id === c.power) any = true; } }
+    } catch (e) { /* geen korte statistieken */ }
+    if (!any && c.power) { // terugval: ruwe geschiedenis, tijdgewogen per 5 minuten
+      const pts = await this.history(c.power, d0), acc = Array(n).fill(0), dur = Array(n).fill(0), end = +this.now();
+      pts.forEach((p, k) => { let a = Math.max(p[0], d0); const b = Math.min(pts[k + 1]?.[0] ?? end, end); while (a < b) { const i = Math.floor((a - d0) / B5), e = Math.min(b, d0 + (i + 1) * B5); if (i >= 0 && i < n) { acc[i] += p[1] * (e - a); dur[i] += e - a; } a = e; } });
+      grid[c.power] = acc.map((v, i) => (dur[i] ? v / dur[i] : null));
+    }
+    this.pdata = { d0, grid, devs };
+  }
+  drawPower() {
+    const ch = this.el.querySelector('[data-ch="day"]'), P = this.pdata; if (!ch || !P) return;
+    const c = this.cfg, now = +this.now(), o = this.card._solarCfg(), n = 288;
+    const total = P.grid[c.power].slice(), ci = Math.floor((now - P.d0) / B5);
+    // laatste (lopende) 5 minuten: actuele standen
+    if (ci >= 0 && ci < n && total[ci] == null) { const v = num(this.st(c.power)); if (v != null) { total[ci] = v; P.devs.forEach((d) => { P.grid[d.entity][ci] = num(this.st(d.entity)) ?? 0; }); } }
+    const kwh = (arr) => arr.reduce((a, v) => a + (v > 0 ? v : 0), 0) * (5 / 60) / 1000;
+    // per stekker: alleen tonen als er vandaag iets van betekenis gebruikt is
+    let rem = total.map((v) => (v == null ? null : Math.max(0, v)));
+    const layers = [];
+    P.devs.map((d) => ({ ...d, vals: P.grid[d.entity], e: kwh(P.grid[d.entity]) })).filter((d) => d.e >= 0.05).sort((a, b) => b.e - a.e).forEach((d) => {
+      const vals = rem.map((r, i) => (r == null ? null : Math.min(r, Math.max(0, d.vals[i] || 0))));
+      rem = rem.map((r, i) => (r == null ? null : r - (vals[i] || 0)));
+      layers.push({ name: d.name, color: d.color, vals, e: d.e, entity: d.entity });
+    });
+    const imp = kwh(total), exp = total.reduce((a, v) => a + (v < 0 ? -v : 0), 0) * (5 / 60) / 1000;
+    const rest = Math.max(0, imp - layers.reduce((a, l) => a + l.e, 0));
+    layers.push({ name: 'Overig', color: EL, op: 0.22, vals: rem, e: rest });
+    const solar = o ? daySeries(now, o, 15).filter((p) => p[1] > 1) : null;
+    const W = this.w('[data-ch="day"]'), H = 230;
+    const pc = powerChart(W, H, { x0: P.d0, total, layers, solar, now });
+    ch.innerHTML = pc.svg + '<div class="ptip"></div>';
+    // legenda met kWh vandaag
+    const lg = this.el.querySelector('.plg');
+    lg.innerHTML = layers.map((l) => `<span${l.entity ? ` data-e="${esc(l.entity)}"` : ''}><i style="background:${l.color};opacity:${l.op ? 0.6 : 1}"></i>${esc(l.name)} <b>${nf(l.e, 1)}</b></span>`).join('') + (solar ? '<span class="sdash"><i></i>Zon, heldere lucht</span>' : '') + (exp > 0.05 ? '<span><i style="background:#6fdc9a"></i>Teruglevering</span>' : '');
+    lg.querySelectorAll('span[data-e]').forEach((x) => x.addEventListener('click', () => this.card._moreInfo(x.dataset.e)));
+    // samenvatting
+    const pos = total.map((v, i) => [v, i]).filter(([v]) => v != null);
+    const pk = pos.reduce((a, b) => (b[0] > a[0] ? b : a), [-Infinity, 0]);
+    const night = pos.filter(([, i]) => i < 60).map(([v]) => v).filter((v) => v > 0);
+    const baseW = night.length ? night.sort((a, b) => a - b)[Math.floor(night.length * 0.1)] : null;
+    const hmI = (i) => hm(P.d0 + i * B5);
+    this.el.querySelector('.psum').innerHTML = pos.length ? [`Afgenomen <b>${nf(imp, 1)} kWh</b>`, `piek <b>${kw(pk[0])}</b> om ${hmI(pk[1])}`, baseW != null ? `sluipverbruik ’s nachts <b>${kw(baseW)}</b>` : '', exp > 0.05 ? `teruggeleverd <b>${nf(exp, 1)} kWh</b>` : ''].filter(Boolean).join(' · ') : 'Nog geen vermogensdata van vandaag';
+    // aanraken / bewegen: waarden op dat moment
+    const svg = ch.querySelector('svg'), cur = svg.querySelector('.cur'), tip = ch.querySelector('.ptip');
+    const show = (ev) => {
+      const r = svg.getBoundingClientRect(), x = ev.clientX - r.left, i = Math.floor(((x - pc.pad.l) / (W - pc.pad.l - pc.pad.r)) * n);
+      if (i < 0 || i >= n || total[i] == null) { hide(); return; }
+      const cx = pc.X(P.d0 + (i + 0.5) * B5);
+      cur.setAttribute('x1', cx); cur.setAttribute('x2', cx); cur.style.display = '';
+      const parts = layers.filter((l) => (l.vals[i] || 0) >= 15).map((l) => `<div><i style="background:${l.color}"></i>${esc(l.name)}<b>${kw(l.vals[i])}</b></div>`).join('');
+      tip.innerHTML = `<div class="tt0">${hmI(i)} – ${hmI(i + 1)}</div><div class="tt1">${total[i] < 0 ? 'Teruglevering' : 'Afname'} <b>${kw(Math.abs(total[i]))}</b></div>${parts}`;
+      tip.style.display = 'block';
+      const tw = tip.offsetWidth; tip.style.left = `${cx + 12 + tw > W ? cx - tw - 12 : cx + 12}px`;
+    };
+    const hide = () => { cur.style.display = 'none'; tip.style.display = 'none'; };
+    svg.addEventListener('pointermove', show); svg.addEventListener('pointerdown', show); svg.addEventListener('pointerleave', hide);
+  }
+  async loadGasHours(d0) {
+    const ids = [].concat(this.cfg.gas_stats || []); if (!ids.length) return;
+    const vals = Array(24).fill(null);
+    try {
+      const r = await this.ws({ type: 'recorder/statistics_during_period', start_time: new Date(d0).toISOString(), end_time: new Date(+this.now()).toISOString(), statistic_ids: ids, period: 'hour', types: ['change'] });
+      for (const id of ids) for (const p of r?.[id] || []) { const t = typeof p.start === 'number' ? p.start : Date.parse(p.start), i = new Date(t).getHours(); if (p.change != null && t >= d0) vals[i] = (vals[i] || 0) + p.change; }
+    } catch (e) { /* */ }
+    this.gh = vals;
+  }
+  drawGasHours() {
+    const box = this.el.querySelector('[data-ch="gh"]'); if (!box || !this.gh) return;
+    const hNow = new Date(this.now()).getHours();
+    const items = this.gh.map((v, i) => ({ label: String(i).padStart(2, '0'), title: `${String(i).padStart(2, '0')}:00 – ${String(i + 1).padStart(2, '0')}:00`, v: i <= hNow ? (v ?? 0) : null, hi: i === hNow }));
+    box.innerHTML = barChart(this.w('[data-ch="gh"]'), 150, items, { color: GAS, avg: false, dim: 0.8, fmt: (v) => nf(v, v < 1 ? 2 : 1) });
+    const tot = this.gh.reduce((a, v) => a + (v || 0), 0), busy = this.gh.map((v, i) => [v || 0, i]).sort((a, b) => b[0] - a[0])[0];
+    const s = this.el.querySelector('.sum[data-s="gh"]');
+    if (s) s.innerHTML = tot > 0 ? `Vandaag <b>${nf(tot, 2)} m³</b> · meeste gas tussen <b>${String(busy[1]).padStart(2, '0')}:00 en ${String(busy[1] + 1).padStart(2, '0')}:00</b>` : 'Vandaag nog geen gas gebruikt';
   }
   async load() {
     const c = this.cfg, d0 = new Date(this.now()); d0.setHours(0, 0, 0, 0);
-    this.pw = c.power ? await this.history(c.power, +d0) : [];
+    await this.loadPower(+d0);
     const ids = [c.electricity_today, c.gas_today].filter(Boolean);
     this.days = ids.length ? await this.daily(ids, this.range) : {};
+    this.long = {};
     for (const [k, id] of [['el', c.electricity_today], ['gas', c.gas_today]]) {
-      const m = await this.dayMap(k, +d0 - this.range * 864e5, +d0);
-      if (m && m.size) this.days[id] = [...m].map(([t, v]) => ({ t, v }));
+      const m = this.hasStats() ? await this.longMap(k) : await this.dayMap(k, +d0 - this.range * DAY, +d0);
+      if (m && m.size) { this.long[k] = m; this.days[id] = [...m].filter(([t]) => t >= +d0 - this.range * DAY && t < +d0).map(([t, v]) => ({ t, v })); }
     }
-    if (this.hasStats()) this.loadYears();
+    await this.loadGasHours(+d0);
     this._lt = Date.now();
     this.draw(); this.update();
   }
@@ -369,14 +546,17 @@ class EnergyPage extends Page {
     const p = this.fmtEnt(c.power, 0); this.setTile('power', p.v, p.u, p.n != null && p.n < 0 ? 'teruglevering' : 'afname van het net');
     const e = this.fmtEnt(c.electricity_today, 2); this.setTile('el', e.v, e.u, this._cmp('el', e.n, 'kWh'));
     const g = this.fmtEnt(c.gas_today, 2); this.setTile('gas', g.v, g.u, this._cmp('gas', g.n, 'm³'));
+    const gm = this.long?.gas;
+    if (gm) { const d0 = new Date(this.now()); d0.setHours(0, 0, 0, 0); const m0 = +new Date(d0.getFullYear(), d0.getMonth(), 1); let s = 0; for (const [t, v] of gm) if (t >= m0 && t < +d0) s += v; s += g.n || 0; this.setTile('gasm', nf(s, 1), 'm³', `${d0.getDate()} ${d0.getDate() === 1 ? 'dag' : 'dagen'} · ${nf(s / d0.getDate(), 2)} m³ per dag`); }
     if (c.solar_today) { const s = this.fmtEnt(c.solar_today, 2); this.setTile('sol', s.v, s.u, ''); }
-    else if (o) { const pts = daySeries(this.now(), o); this.setTile('sol', nf(energy(pts, +this.now()), 2), 'kWh', `van ${nf(energy(pts), 1)} kWh bij heldere lucht`); }
+    else if (o) { const pts = daySeries(this.now(), o); this.setTile('sol', nf(energy(pts, +this.now()), 2), 'kWh', `max ${nf(energy(pts), 1)} kWh bij heldere lucht`); }
     // verbruikers
-    const devs = (c.devices || []).map((d) => ({ ...d, n: num(this.st(d.entity)) ?? 0 })).sort((a, b) => b.n - a.n);
+    const P = this.pdata, kwhDev = (id) => (P?.grid[id] || []).reduce((a, v) => a + (v > 0 ? v : 0), 0) * (5 / 60) / 1000;
+    const devs = (c.devices || []).map((d, i) => ({ ...d, color: d.color || DEV_COLORS[i % DEV_COLORS.length], n: num(this.st(d.entity)) ?? 0, e: kwhDev(d.entity) })).sort((a, b) => b.n - a.n || b.e - a.e);
     const max = Math.max(50, ...devs.map((d) => d.n));
     const box = this.el.querySelector('.devs');
     if (box) {
-      box.innerHTML = devs.map((d) => `<div class="dev" data-e="${esc(d.entity)}"><div class="dn"><span>${esc(d.name)}</span><b>${d.n >= 1000 ? nf(d.n / 1000, 2) + ' kW' : nf(d.n, 0) + ' W'}</b></div><div class="db"><i style="width:${Math.min(100, (d.n / max) * 100)}%;${d.n < 1 ? 'opacity:.25' : ''}"></i></div></div>`).join('') || '<div class="empty">Voeg <code>devices</code> toe in de configuratie.</div>';
+      box.innerHTML = devs.map((d) => `<div class="dev${d.n < 1 ? ' idle' : ''}" data-e="${esc(d.entity)}"><div class="dn"><span><i style="background:${d.color}"></i>${esc(d.name)}</span><b>${kw(d.n)}</b></div><div class="db"><i style="width:${Math.min(100, (d.n / max) * 100)}%;background:${d.color}"></i></div><small>vandaag ${nf(d.e, d.e < 10 ? 2 : 1)} kWh</small></div>`).join('') || '<div class="empty">Voeg <code>devices</code> toe in de configuratie.</div>';
       box.querySelectorAll('.dev').forEach((x) => x.addEventListener('click', () => this.card._moreInfo(x.dataset.e)));
     }
   }
@@ -387,29 +567,22 @@ class EnergyPage extends Page {
     return `gemiddeld ${nf(avg, 1)} ${unit} per dag`;
   }
   draw() {
-    this.drawYears();
     const c = this.cfg, now = +this.now(), d0 = new Date(now); d0.setHours(0, 0, 0, 0);
-    const o = this.card._solarCfg();
-    const ch = this.el.querySelector('[data-ch="day"]');
-    if (ch) {
-      const series = [{ pts: this.pw || [], color: '#7fd1ff', fill: 0.35, step: true }];
-      if (o) series.push({ pts: daySeries(now, o, 15), color: '#ffc857', fill: 0.18, dash: true });
-      ch.innerHTML = timeChart(this.w('[data-ch="day"]'), 210, { x0: +d0, x1: +d0 + 864e5, series, now, fmt: (v) => (v >= 1000 ? nf(v / 1000, 1) + 'k' : nf(v, 0)), xticks: [0, 3, 6, 9, 12, 15, 18, 21, 24].map((hh) => [+d0 + hh * 3600e3, String(hh).padStart(2, '0')]) });
-    }
-    for (const [k, id, col, unit, dec] of [['el', c.electricity_today, '#ffd27a', 'kWh', 1], ['gas', c.gas_today, '#ff9f6b', 'm³', 1]]) {
+    this.drawPower(); this.drawGasHours();
+    for (const k of ['el', 'gas']) if (this.long?.[k]) { this.compare(k, this.long[k]); this.years(k, this.long[k]); }
+    for (const [k, id, col, unit, dec] of [['el', c.electricity_today, EL, 'kWh', 1], ['gas', c.gas_today, GAS, 'm³', 1]]) {
       const box = this.el.querySelector(`[data-ch="${k}"]`); if (!box) continue;
       const hist = this.days?.[id] || [], today = num(this.st(id));
       const items = [];
       for (let i = this.range - 1; i >= 0; i--) {
-        const t = +d0 - (i + 1) * 864e5, row = hist.find((r) => Math.abs(r.t - t) < 6 * 3600e3);
+        const t = +d0 - (i + 1) * DAY, row = hist.find((r) => Math.abs(r.t - t) < 6 * 3600e3);
         items.push({ label: new Date(t).toLocaleDateString('nl-NL', { day: 'numeric', month: this.range > 14 ? 'numeric' : 'short' }).replace('.', ''), title: new Date(t).toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' }), v: row?.v ?? null });
       }
       items.push({ label: 'vandaag', v: today, hi: true });
-      void 0;
-      box.innerHTML = barChart(this.w(`[data-ch="${k}"]`), 180, items, { color: col, fmt: (v) => nf(v, Number.isInteger(Math.round(v * 1000) / 1000) ? 0 : 1), top: (v) => nf(v, 2) });
+      box.innerHTML = barChart(this.w(`[data-ch="${k}"]`), 170, items, { color: col, dim: 0.78, fmt: (v) => nf(v, Number.isInteger(Math.round(v * 1000) / 1000) ? 0 : 1), top: (v) => nf(v, k === 'gas' ? 1 : 1) });
       const vals = items.slice(0, -1).map((i) => i.v).filter((v) => v != null), tot = vals.reduce((a, b) => a + b, 0);
       const s = this.el.querySelector(`.sum[data-s="${k}"]`);
-      if (s) s.innerHTML = vals.length ? `Totaal ${this.range} dagen: <b>${nf(tot, dec)} ${unit}</b> · gemiddeld <b>${nf(tot / vals.length, 2)} ${unit}</b> per dag` : 'Nog geen statistieken beschikbaar';
+      if (s) s.innerHTML = vals.length ? `${this.range} dagen: <b>${nf(tot, dec)} ${unit}</b> · gemiddeld <b>${nf(tot / vals.length, k === 'gas' ? 2 : 1)} ${unit}</b> per dag` : 'Nog geen statistieken beschikbaar';
     }
   }
 }
@@ -1414,12 +1587,42 @@ export const PAGE_STYLE = `
 .ylg { display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-bottom:6px; } .ylg span { font-size:11.5px; opacity:.5; margin-left:6px; }
 .ylg button { all:unset; cursor:pointer; display:flex; align-items:center; gap:6px; font-size:12.5px; padding:4px 10px; border-radius:20px; background: rgba(255,255,255,.08); }
 .ylg button i { width:10px; height:10px; border-radius:3px; display:inline-block; } .ylg button.off { opacity:.35; text-decoration: line-through; }
-.chart .vl { fill:#fff; font-size:10.5px; font-weight:600; }
+.chart .vl { font-size:10.5px; font-weight:600; }
 .tt, .nt { width:100%; border-collapse:collapse; font-size:12.5px; font-variant-numeric: tabular-nums; }
 .tt th, .nt th { text-align:left; font-weight:500; opacity:.55; padding:6px 8px; border-bottom:1px solid rgba(255,255,255,.1); font-size:11.5px; }
 .tt td, .nt td { padding:6px 8px; border-bottom:1px solid rgba(255,255,255,.05); } .tt td i { display:inline-block; width:9px; height:9px; border-radius:3px; margin-right:7px; }
-.ytot { margin-top:6px; max-width:620px; } .more { color:#ff9f6b; } .less { color:#6fdc9a; } .nowtag { font-size:11px; opacity:.6; }
+.ytot { margin-top:6px; max-width:620px; } .more { color:#ff8a80; } .less { color:#6fdc9a; } .nowtag { font-size:11px; opacity:.6; }
 .notes { display:grid; grid-template-columns: 1.4fr 1fr; gap:18px; } .nsub { font-size:12.5px; opacity:.8; margin:2px 0 4px 8px; font-weight:600; }
+
+/* Energie: stroom links, gas rechts */
+.esplit { display:grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap:14px; align-items:start; }
+.ecol { display:flex; flex-direction:column; gap:14px; min-width:0; }
+.eh { display:flex; align-items:center; gap:9px; font-size:13px; letter-spacing:.14em; text-transform:uppercase; font-weight:600; opacity:.9; margin:2px 2px -4px; color:var(--ec); }
+.eh svg { width:18px; height:18px; } .eh::after { content:''; flex:1; height:1px; background: linear-gradient(90deg, var(--ec), transparent); opacity:.35; }
+.etl3 { grid-template-columns: repeat(3, minmax(0,1fr)); } .etl2 { grid-template-columns: repeat(2, minmax(0,1fr)); }
+.etl3 .tile, .etl2 .tile { padding:12px 14px; gap:10px; } .etl3 .tile .ic { width:36px; height:36px; } .etl3 .tile .v { font-size:22px; }
+.yoy { display:flex; flex-direction:column; }
+.yr { display:grid; grid-template-columns: minmax(96px,.9fr) minmax(0,1.6fr) 74px; gap:12px; align-items:center; padding:8px 2px; border-bottom:1px solid rgba(255,255,255,.06); }
+.yl b { display:block; font-size:13px; font-weight:600; } .yl small, .yn span:last-child, .yb small { font-size:11px; opacity:.55; }
+.ybar { height:6px; border-radius:3px; background: rgba(255,255,255,.06); overflow:hidden; } .ybar + .ybar { margin-top:3px; }
+.ybar i { display:block; height:100%; border-radius:3px; transition: width .6s; } .ybar.ly i { background: rgba(255,255,255,.35); }
+.yn { display:flex; justify-content:space-between; gap:8px; margin-top:4px; font-size:12px; font-variant-numeric: tabular-nums; } .yn b { font-weight:600; }
+.yb { display:flex; flex-direction:column; align-items:flex-end; gap:2px; }
+.badge { font-size:13px; font-weight:700; padding:3px 8px; border-radius:20px; background: rgba(255,255,255,.08); font-variant-numeric: tabular-nums; white-space:nowrap; }
+.badge.more { background: rgba(255,138,128,.16); } .badge.less { background: rgba(111,220,154,.16); }
+.yfoot { font-size:11px; opacity:.45; margin-top:8px; line-height:1.4; }
+.pc { position:relative; } .pchart { touch-action: pan-y; } .chart .zl { stroke: rgba(255,255,255,.25); } .chart .cur { stroke: rgba(255,255,255,.7); stroke-width:1; }
+.ptip { display:none; position:absolute; top:8px; pointer-events:none; background: rgba(18,24,36,.92); border:1px solid rgba(255,255,255,.12); border-radius:10px; padding:8px 10px; font-size:12px; min-width:150px; box-shadow: 0 6px 20px rgba(0,0,0,.35); z-index:2; }
+.ptip .tt0 { opacity:.6; font-size:11px; margin-bottom:3px; } .ptip .tt1 { margin-bottom:4px; } .ptip b { float:right; margin-left:12px; font-variant-numeric: tabular-nums; }
+.ptip div i { display:inline-block; width:8px; height:8px; border-radius:2px; margin-right:6px; }
+.plg { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; } .plg span { display:flex; align-items:center; gap:6px; font-size:11.5px; padding:3px 9px; border-radius:20px; background: rgba(255,255,255,.06); cursor:default; } .plg span[data-e] { cursor:pointer; }
+.plg i { width:9px; height:9px; border-radius:3px; display:inline-block; } .plg b { font-weight:600; font-variant-numeric: tabular-nums; } .plg b::after { content:' kWh'; font-weight:400; opacity:.6; }
+.plg .sdash i { width:14px; height:0; border-top:2px dashed rgba(255,255,255,.6); border-radius:0; }
+.psum { font-size:12px; opacity:.7; margin-top:8px; } .psum b { color:#fff; font-weight:600; }
+.pdev .devs { display:grid; grid-template-columns: 1fr 1fr; gap:10px 18px; }
+.dev.idle { opacity:.55; } .dev small { font-size:10.5px; opacity:.5; } .dn span i { display:inline-block; width:8px; height:8px; border-radius:2px; margin-right:7px; }
+.pyears .ytot { max-width:none; }
+@media (max-width: 900px) { .esplit { grid-template-columns: 1fr; } }
 
 .lbar { display:flex; justify-content:space-between; align-items:center; gap:12px; margin:-4px 0 14px; flex-wrap:wrap; }
 .lsum { display:flex; gap:8px; } .lsum span { display:flex; align-items:center; gap:7px; font-size:12.5px; padding:6px 12px; border-radius:20px; background: rgba(255,255,255,.06); }
