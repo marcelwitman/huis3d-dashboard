@@ -722,6 +722,7 @@ const DIENST = {
 const dnst = (d) => DIENST[d] || { l: d || 'Melding', c: '#b0b8c4', h: 'Melding' };
 // Stationscodes van het Kustwachtcentrum
 const KNRM_ST = { EAZ: 'Egmond aan Zee', WAZ: 'Wijk aan Zee', IJM: 'IJmuiden', PET: 'Petten', CAL: 'Callantsoog', DHE: 'Den Helder', TXO: 'Texel', DCO: 'De Cocksdorp', ZVT: 'Zandvoort', ZAN: 'Zandvoort', BLD: 'Bloemendaal', HUI: 'Huizen', MKN: 'Marken', VOL: 'Volendam', AND: 'Andijk', MBK: 'Medemblik', ENK: 'Enkhuizen', HRN: 'Hoorn', DOE: 'Den Oever', NAZ: 'Noordwijk', KAZ: 'Katwijk', SCH: 'Scheveningen', LLS: 'Lelystad', URK: 'Urk', TEH: 'Terschelling', VLI: 'Vlieland', AME: 'Ameland', HAR: 'Harlingen', LWO: 'Lauwersoog', EEM: 'Eemshaven' };
+const KNRM_PLACES = ['IJmuiden', 'Velsen-Noord', 'Velsen-Zuid', 'Wijk aan Zee', 'Beverwijk', 'Heemskerk', 'Castricum', 'Bakkum', 'Egmond aan Zee', 'Egmond-Binnen', 'Egmond aan den Hoef', 'Bergen aan Zee', 'Bergen', 'Schoorl', 'Groet', 'Hargen', 'Camperduin', 'Petten'];
 const KNRM_NOISE = /contact kwc|graag contact|pager ?test|paging test|testbericht|proefalarm|testoproep|^prio\s*:/i;
 const titleCase = (x) => String(x || '').replace(/^\s*\d{4}\s*[A-Z]{0,2}\s+/, '').toLowerCase().replace(/(^|[\s-])(\S)/g, (m, a, c) => a + c.toUpperCase()).replace(/^Ij/, 'IJ');
 function knrmCodes(str) {
@@ -760,7 +761,7 @@ class AlarmPage extends Page {
     this.el.innerHTML = this.head(c.name || 'Alarm', c.subtitle || 'De KNRM langs de kust en hulpdiensten in Egmond') + `
       <div class="grid g4">
         <section class="glass pn s4 astat"></section>
-        ${this.panel('s2 aknrm', `${ico('boat')} ${esc(c.knrm_name || 'KNRM Noord-Holland')}`, '<div class="chips achips"></div><div class="alist"></div>', '<span class="matt">bron: PieperMonitor + 112hier</span>')}
+        ${this.panel('s2 aknrm', `${ico('boat')} ${esc(c.knrm_name || 'KNRM IJmuiden – Petten')}`, '<div class="aboats"></div><div class="chips achips"></div><div class="alist"></div>', '<span class="matt">bron: P2000 + AIS</span>')}
         ${this.panel('s2 aloc', `${ico('siren')} ${esc(c.local_name || 'Egmond aan Zee')}`, '<div class="chips achips"></div><div class="alist"></div>', '<span class="matt">bron: 112hier.nl</span>')}
       </div>`;
     this._k = null;
@@ -792,8 +793,44 @@ class AlarmPage extends Page {
       }
       out.push({ ...m, codes: [...m.codes] });
     }
-    return { found, items: out.reverse() };
+    const ST = this._stations(), PL = (this.cfg.knrm_places || KNRM_PLACES).map((x) => x.toLowerCase());
+    const inArea = (m) => m.codes.length ? m.codes.some((c) => ST.includes(c)) : PL.some((p) => (m.city || '').toLowerCase() === p || `${m.desc} ${m.street} ${m.tekst || ''}`.toLowerCase().includes(p));
+    return { found, items: out.filter(inArea).map((m) => ({ ...m, codes: m.codes.filter((c) => ST.includes(c)).concat(m.codes.filter((c) => !ST.includes(c))) })).reverse() };
   }
+  _stations() { return this.cfg.knrm_stations || ['IJM', 'WAZ', 'EAZ', 'PET']; }
+  // ---- AIS: boten van de reddingstations (alarmeringenp2000.nl, open data) ----
+  async _aisLoad(force) {
+    const base = this.cfg.ais === false ? null : (this.cfg.ais?.url || 'https://alarmeringenp2000.nl/api/public/knrm');
+    if (!base || this._aisBusy) return;
+    const now = Date.now(), A = this.ais || (this.ais = { trips: {}, stations: null, tSt: 0 });
+    if (!force && now - A.tSt < 60e3) return;
+    this._aisBusy = true;
+    const ST = this._stations(), get = async (u) => { const r = await fetch(base + u); if (!r.ok) throw new Error(r.status); return r.json(); };
+    const day = (ms) => new Date(ms).toLocaleDateString('sv-SE', { timeZone: 'Europe/Amsterdam' });
+    try {
+      const st = await get('/stations');
+      A.stations = (st.data || []).filter((x) => ST.includes(x.station)); A.tSt = now; A.err = null;
+      const days = Array.from({ length: 8 }, (_, i) => day(now - i * 864e5));
+      for (const d of days) {
+        const c = A.trips[d];
+        if (c && (d !== days[0] || now - c.ts < 120e3) && (d !== days[1] || now - c.ts < 30 * 60e3)) continue;
+        const j = await get(`/vaarten?dag=${d}`);
+        A.trips[d] = { ts: now, data: (j.data || []).filter((v) => ST.includes(v.station) || ST.includes(v.naarStation)) };
+      }
+      for (const k of Object.keys(A.trips)) if (!days.includes(k)) delete A.trips[k];
+    } catch (e) { A.err = String(e.message || e); A.tSt = now; }
+    this._aisBusy = false; this._k = null; this.update();
+  }
+  _aisTrips() { return Object.values(this.ais?.trips || {}).flatMap((x) => x.data).map((v) => ({ ...v, t0: Date.parse(v.vertrokken), t1: v.terug ? Date.parse(v.terug) : null })).filter((v) => !isNaN(v.t0)).sort((a, b) => b.t0 - a.t0); }
+  _atSea() {
+    const out = [];
+    for (const s of this.ais?.stations || []) for (const b of s.boten || []) {
+      const sea = b.vertrokken || !['aan_de_kade', 'niet_in_beeld'].includes(b.status);
+      if (sea) out.push({ station: s.station, plaats: s.naam, boot: b.naam, t0: b.vertrokken ? Date.parse(b.vertrokken) : null });
+    }
+    return out;
+  }
+  _tripFor(m, trips) { return trips.find((v) => (m.codes.includes(v.station) || KNRM_ST[v.station] === m.city) && v.t0 >= m.t - 15 * 6e4 && v.t0 <= m.t + 60 * 6e4); }
   _knrmWhere(m) { return m.codes.length ? m.codes.map((c) => KNRM_ST[c]).join(' + ') : m.city || m.regio || 'Onbekende plek'; }
   _local() {
     const id = this.cfg.local, st = this.st(id);
@@ -815,12 +852,32 @@ class AlarmPage extends Page {
     const real = K.items.filter((m) => !m.ing);
     const month = real.filter((m) => m.t >= +m0).length, d30 = real.filter((m) => now - m.t < 30 * 864e5).length;
     const home = this.cfg.home_station || 'EAZ', hm0 = real.find((m) => m.codes.includes(home));
-    chips.innerHTML = `<div class="dchip" style="--dc:${DIENST.knrm.c}"><span>Deze maand</span><b>${month}</b></div><div><span>Afgelopen 30 dagen</span><b>${d30}</b></div><div class="dchip home" style="--dc:#4fc3f7"><span>${esc(KNRM_ST[home] || home)}</span><b><small>${hm0 ? esc(ago(hm0.t, now)) : 'niet in de lijst'}</small></b></div>`;
+    const trips = this._aisTrips(), wk = (this.ais?.stations || []).reduce((a, x) => a + (x.week?.vaarten || 0), 0);
+    chips.innerHTML = `<div class="dchip" style="--dc:${DIENST.knrm.c}"><span>Alarmen deze maand</span><b>${month}</b></div><div><span>Afgelopen 30 dagen</span><b>${d30}</b></div>${this.ais?.stations ? `<div title="Alle vaarten volgens AIS, ook oefeningen"><span>Vaarten 7 dagen</span><b>${wk}</b></div>` : ''}<div class="dchip home" style="--dc:#4fc3f7"><span>${esc(KNRM_ST[home] || home)}</span><b><small>${hm0 ? esc(ago(hm0.t, now)) : 'niet in de lijst'}</small></b></div>`;
+    this._drawBoats(now);
     list.innerHTML = K.items.length ? K.items.map((m) => {
-      const sub = [m.desc || m.uitleg || '', m.street && !m.codes.length && !(m.desc || '').includes(m.street) ? m.street : '', m.ing ? 'alarm ingetrokken' : '', m.incident || ''].filter(Boolean).join(' · ');
+      const v = this._tripFor(m, trips);
+      const trip = v ? (v.t1 ? `uitgevaren ${hm(v.t0)}–${hm(v.t1)}${v.afstandKm ? ` · ${nf(v.afstandKm, 0)} km` : ''}` : `op zee sinds ${hm(v.t0)}`) : '';
+      const sub = [m.desc || m.uitleg || '', m.street && !m.codes.length && !(m.desc || '').includes(m.street) ? m.street : '', m.ing ? 'alarm ingetrokken' : '', trip, m.incident || ''].filter(Boolean).join(' · ');
       const isHome = m.codes.includes(home);
       return `<a class="arow${m.ing ? ' ing' : ''}${isHome ? ' home' : ''}" style="--dc:${DIENST.knrm.c}" ${m.url ? `href="${esc(m.url)}" target="_blank" rel="noopener"` : ''}><i></i><span class="mn"><b>${esc(this._knrmWhere(m))}</b><small>${esc(sub)}</small></span><span class="mt">${m.spoed && !m.ing ? '<em>spoed</em>' : ''}${esc(ago(m.t, now))}</span></a>`;
     }).join('') : `<div class="mnone">${ico('boat')}<span>Nog geen KNRM-uitrukken bewaard.</span></div>`;
+  }
+  _drawBoats(now) {
+    const box = this.el.querySelector('.aboats'); if (!box) return;
+    if (this.cfg.ais === false) { box.innerHTML = ''; return; }
+    const S = this.ais?.stations;
+    if (!S) { box.innerHTML = `<div class="bnone">${this.ais?.err ? 'Bootstatus (AIS) nu niet bereikbaar' : 'Bootstatus laden…'}</div>`; return; }
+    const order = this._stations();
+    box.innerHTML = S.slice().sort((a, b) => order.indexOf(a.station) - order.indexOf(b.station)).map((s) => {
+      const boats = (s.boten || []).filter((b) => b.status !== 'niet_in_beeld' || b.vertrokken);
+      const list = boats.length ? boats : (s.boten || []).slice(0, 1);
+      return `<div class="bst${s.station === (this.cfg.home_station || 'EAZ') ? ' home' : ''}"><span>${esc(s.naam)}</span>${list.map((b) => {
+        const sea = b.vertrokken || !['aan_de_kade', 'niet_in_beeld'].includes(b.status), t0 = b.vertrokken ? Date.parse(b.vertrokken) : null;
+        const lbl = sea ? `op zee${t0 ? ' · ' + Math.max(1, Math.round((now - t0) / 6e4)) + ' min' : ''}` : b.status === 'aan_de_kade' ? 'aan de kade' : 'niet in beeld';
+        return `<b class="${sea ? 'sea' : b.status === 'aan_de_kade' ? 'kade' : 'nib'}"><i></i>${esc(b.naam)} <small>${esc(lbl)}</small></b>`;
+      }).join('')}</div>`;
+    }).join('');
   }
   _drawLocal(L, now) {
     const box = this.el.querySelector('.aloc'); if (!box) return;
@@ -841,6 +898,13 @@ class AlarmPage extends Page {
       ...K.items.filter((m) => !m.ing && now - m.t < win).map((m) => ({ t: m.t, dienst: 'knrm', where: this._knrmWhere(m), spoed: m.spoed, info: m.desc || m.uitleg })),
       ...L.items.filter((m) => m.dienst !== 'knrm' && now - m.t < win).map((m) => ({ t: m.t, dienst: m.dienst, where: m.straat ? `${m.straat}, ${m.plaats}` : m.plaats, spoed: m.spoed, info: [m.urgentie_uitleg, m.incident?.samenvatting].filter(Boolean).join(' · ') })),
     ].sort((x, y) => y.t - x.t);
+    const sea = this._atSea();
+    if (sea.length && !(hot[0] && hot[0].dienst !== 'knrm' && now - hot[0].t < 15 * 6e4)) {
+      const b = sea[0], d = DIENST.knrm, al = K.items.find((m) => !m.ing && m.codes.includes(b.station) && now - m.t < 3 * 3600e3);
+      box.className = 'glass pn s4 astat on'; box.style.setProperty('--dc', d.c);
+      box.innerHTML = `<div class="aico">${ico('boat')}</div><div class="atx"><div class="big2">Reddingboot ${esc(b.boot)} op zee</div><div class="sec">Vertrokken uit ${esc(b.plaats)}${b.t0 ? ` om ${hm(b.t0)} (${esc(ago(b.t0, now))})` : ''}${al ? ` · ${esc(al.desc || 'alarm ' + hm(al.t))}` : ' · geen alarm gezien, mogelijk een oefening'}</div></div>${sea.length > 1 ? `<div class="amore">+${sea.length - 1} andere boot${sea.length > 2 ? 'en' : ''} op zee</div>` : ''}`;
+      return;
+    }
     if (hot.length) {
       const m = hot[0], d = dnst(m.dienst);
       box.className = 'glass pn s4 astat on'; box.style.setProperty('--dc', d.c);
@@ -856,6 +920,7 @@ class AlarmPage extends Page {
     const now = +this.now();
     const k = [...this._ids(this.cfg.knrm), this.cfg.local].map((id) => this.st(id)?.last_updated).join('|') + '|' + Math.floor(now / 6e4);
     if (k === this._k) return; this._k = k;
+    this._aisLoad();
     const K = this._knrm(), L = this._local();
     this._status(K, L, now);
     this._drawKnrm(K, now);
@@ -1329,6 +1394,9 @@ export const PAGE_STYLE = `
 @keyframes apulse { 50% { box-shadow: 0 0 0 8px color-mix(in srgb, var(--dc) 0%, transparent), 0 0 18px var(--dc); } }
 .astat em, .arow em { font-style:normal; font-size:10.5px; font-weight:600; text-transform:uppercase; letter-spacing:.06em; padding:2px 6px; border-radius:6px; background: rgba(255,90,80,.25); color:#ff8a80; margin-right:6px; vertical-align:2px; }
 .arow.ing { opacity:.55; } .arow.ing i { background:transparent; box-shadow:none; border:2px solid var(--dc); width:5px; height:5px; } .arow.home { background: rgba(79,195,247,.10); box-shadow: inset 3px 0 0 #4fc3f7; }
+.aboats { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; } .bst { display:flex; flex-direction:column; gap:3px; padding:7px 11px; border-radius:12px; background: rgba(255,255,255,.05); min-width:0; } .bst > span { font-size:11px; opacity:.6; } .bst.home { box-shadow: inset 3px 0 0 #4fc3f7; }
+.bst b { font-size:12.5px; font-weight:600; display:flex; align-items:center; gap:6px; white-space:nowrap; } .bst b small { font-weight:400; opacity:.6; font-size:11px; } .bst b i { width:7px; height:7px; border-radius:50%; flex:none; background:#7ed99b; }
+.bst b.nib i { background:#6b7380; } .bst b.sea i { background:#ff9a3c; box-shadow:0 0 8px #ff9a3c; animation: apulse 1.6s infinite; --dc:#ff9a3c; } .bst b.sea small { color:#ffb874; opacity:1; } .bnone { font-size:12px; opacity:.5; padding:2px 2px 8px; }
 .amore { font-size:12px; opacity:.7; white-space:nowrap; }
 .achips { margin-bottom:10px; } .dchip { box-shadow: inset 3px 0 0 var(--dc); } .dchip b { color:var(--dc); }
 .alist { display:flex; flex-direction:column; gap:6px; max-height:420px; overflow-y:auto; }

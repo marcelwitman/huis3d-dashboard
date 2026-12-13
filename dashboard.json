@@ -251,9 +251,15 @@
         "sensor.knrm_noord_holland_regio",
         "sensor.112_noord_holland_meldingen_bewaard"
       ],
-      "knrm_name": "KNRM Noord-Holland",
+      "knrm_name": "KNRM IJmuiden – Petten",
       "recent_minutes": 120,
-      "home_station": "EAZ"
+      "home_station": "EAZ",
+      "knrm_stations": [
+        "IJM",
+        "WAZ",
+        "EAZ",
+        "PET"
+      ]
     },
     {
       "type": "flights",
