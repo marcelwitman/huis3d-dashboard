@@ -712,7 +712,7 @@ class SeaPage extends Page {
 }
 
 
-// ---------- Alarmeringen (112hier) ----------
+// ---------- Alarmeringen (112hier + PieperMonitor) ----------
 const DIENST = {
   brandweer: { l: 'Brandweer', c: '#ff6b5b', h: 'Brandweer uitgerukt' },
   ambulance: { l: 'Ambulance', c: '#ffc857', h: 'Ambulance uitgerukt' },
@@ -720,82 +720,146 @@ const DIENST = {
   knrm: { l: 'KNRM', c: '#ff9a3c', h: 'KNRM-reddingboot uitgerukt' },
 };
 const dnst = (d) => DIENST[d] || { l: d || 'Melding', c: '#b0b8c4', h: 'Melding' };
+// Stationscodes van het Kustwachtcentrum
+const KNRM_ST = { EAZ: 'Egmond aan Zee', WAZ: 'Wijk aan Zee', IJM: 'IJmuiden', PET: 'Petten', CAL: 'Callantsoog', DHE: 'Den Helder', TXO: 'Texel', DCO: 'De Cocksdorp', ZVT: 'Zandvoort', ZAN: 'Zandvoort', BLD: 'Bloemendaal', HUI: 'Huizen', MKN: 'Marken', VOL: 'Volendam', AND: 'Andijk', MBK: 'Medemblik', ENK: 'Enkhuizen', HRN: 'Hoorn', DOE: 'Den Oever', NAZ: 'Noordwijk', KAZ: 'Katwijk', SCH: 'Scheveningen', LLS: 'Lelystad', URK: 'Urk', TEH: 'Terschelling', VLI: 'Vlieland', AME: 'Ameland', HAR: 'Harlingen', LWO: 'Lauwersoog', EEM: 'Eemshaven' };
+const KNRM_NOISE = /contact kwc|graag contact|pager ?test|paging test|testbericht|proefalarm|testoproep|^prio\s*:/i;
+const titleCase = (x) => String(x || '').replace(/^\s*\d{4}\s*[A-Z]{0,2}\s+/, '').toLowerCase().replace(/(^|[\s-])(\S)/g, (m, a, c) => a + c.toUpperCase()).replace(/^Ij/, 'IJ');
+function knrmCodes(str) {
+  const out = [];
+  for (const tok of String(str || '').split(/[\s,]+/)) {
+    const m = /^([A-Z]{3})(\d|khv|bi|bu|rba)?$/.exec(tok);
+    if (m && KNRM_ST[m[1]] && !out.includes(m[1])) out.push(m[1]);
+  }
+  return out;
+}
+// Eén vorm voor meldingen uit beide bronnen
+function normPM(m) {
+  const pager = m.pager_text || m.melding || '', t = Date.parse(m.published);
+  const dienst = /knrm/i.test(m.discipline || '') ? 'knrm' : /brand/i.test(m.discipline || '') ? 'brandweer' : /ambu/i.test(m.discipline || '') ? 'ambulance' : /polit/i.test(m.discipline || '') ? 'politie' : 'anders';
+  const ing = /^alarm ingetrokken/i.test(pager);
+  let desc = '', codes = [], prio = null;
+  const kwc = /^prio\s*(\d)\s*:\s*(.*?)\s*\/\s*(.+)$/i.exec(pager);
+  if (kwc) { prio = +kwc[1]; desc = kwc[2]; codes = knrmCodes(kwc[3]); }
+  else if (ing) codes = knrmCodes(pager.replace(/^alarm ingetrokken/i, ''));
+  else {
+    const p = /^P\s?(\d)/.exec(pager); prio = p ? +p[1] : null;
+    desc = pager.replace(/^P\s?\d\s+/, '').replace(/^\([^)]*\)\s*/, '').replace(/^[A-Z]{3}-\d{2}\s*(\(\d+\)\s*)?/, '').replace(/(\s\d{6})+\s*$/, '');
+    const city = titleCase(m.city);
+    desc = desc.replace(/\s+(WTR|Noordzee|Waddenzee|IJsselmeer|Markermeer)\b.*$/i, '').replace(/\s+\(A\d+\)\s*$/, '');
+    if (city) desc = desc.replace(new RegExp(`\\s*${city}\\s*$`, 'i'), '');
+  }
+  return { id: 'pm' + (m.message_id || m.api_id || t), t, dienst, ing, codes, desc: desc.trim(), prio, spoed: prio === 1, city: titleCase(m.city), street: m.street || '', regio: m.regio_name || '', pager, src: 'pm' };
+}
+function norm112(m) {
+  const t = Date.parse(m.tijd), codes = knrmCodes(m.plaats);
+  return { id: '112' + m.id, t, dienst: m.dienst, ing: false, codes, desc: '', prio: null, spoed: !!m.spoed, uitleg: m.urgentie_uitleg, city: codes.length ? '' : m.plaats || '', street: m.straat || '', regio: m.regio || '', url: m.url, incident: m.incident?.samenvatting, tekst: m.tekst, src: '112' };
+}
 class AlarmPage extends Page {
   render() {
     const c = this.cfg;
-    const attr = '<span class="matt">bron: 112hier.nl</span>';
-    this.el.innerHTML = this.head(c.name || 'Alarm', c.subtitle || 'Hulpdiensten in Egmond en de KNRM langs de kust') + `
+    this.el.innerHTML = this.head(c.name || 'Alarm', c.subtitle || 'De KNRM langs de kust en hulpdiensten in Egmond') + `
       <div class="grid g4">
         <section class="glass pn s4 astat"></section>
-        ${this.panel('s2 aloc', `${ico('siren')} ${esc(c.local_name || 'Egmond aan Zee')}`, '<div class="chips achips"></div><div class="alist"></div>', attr)}
-        ${this.panel('s2 aknrm', `${ico('boat')} ${esc(c.knrm_name || 'KNRM Noord-Holland')}`, '<div class="chips achips"></div><div class="alist"></div>', attr)}
+        ${this.panel('s2 aknrm', `${ico('boat')} ${esc(c.knrm_name || 'KNRM Noord-Holland')}`, '<div class="chips achips"></div><div class="alist"></div>', '<span class="matt">bron: PieperMonitor + 112hier</span>')}
+        ${this.panel('s2 aloc', `${ico('siren')} ${esc(c.local_name || 'Egmond aan Zee')}`, '<div class="chips achips"></div><div class="alist"></div>', '<span class="matt">bron: 112hier.nl</span>')}
       </div>`;
     this._k = null;
   }
-  _list(id) {
-    const st = this.st(id);
-    if (!st) return { missing: true, items: [] };
-    const a = st.attributes || {};
-    const items = (a.meldingen || []).map((m) => ({ ...m, t: Date.parse(m.tijd) })).filter((m) => !isNaN(m.t)).sort((x, y) => y.t - x.t);
-    return { items, storing: a.ontvanger?.storing, sinds: a.ontvanger?.storing_sinds, unavailable: st.state === 'unavailable' };
+  _ids(v) { return [].concat(v || []).filter(Boolean); }
+  _rx(id) { const a = this.st(id)?.attributes?.ontvanger; return { storing: !!a?.storing, sinds: a?.storing_sinds }; }
+  // Alle KNRM-bronnen samengevoegd: dubbele oproepen en ingetrokken alarmen in één regel
+  _knrm() {
+    let raw = [], found = 0;
+    for (const id of this._ids(this.cfg.knrm)) {
+      const st = this.st(id); if (!st) continue; found++;
+      const a = st.attributes || {};
+      if (Array.isArray(a.meldingen) && a.meldingen.length && 'published' in a.meldingen[0]) raw.push(...a.meldingen.map(normPM));
+      else if (Array.isArray(a.meldingen)) raw.push(...a.meldingen.map(norm112));
+    }
+    raw = raw.filter((m) => !isNaN(m.t) && m.dienst === 'knrm' && !KNRM_NOISE.test(m.pager || m.tekst || '')).sort((x, y) => x.t - y.t);
+    const out = [];
+    const near = (a, b) => Math.abs(a.t - b.t) < 30 * 6e4 && (a.codes.some((c) => b.codes.includes(c)) || (a.city && (a.city === b.city || b.codes.some((c) => KNRM_ST[c] === a.city))) || (b.city && a.codes.some((c) => KNRM_ST[c] === b.city)) || (a.src !== b.src && a.desc === '' && b.desc === '' && a.city === b.city));
+    for (const m of raw) {
+      if (m.ing) {
+        const prev = [...out].reverse().find((o) => m.t - o.t < 90 * 6e4 && (!m.codes.length || o.codes.some((c) => m.codes.includes(c))));
+        if (prev) { prev.ing = true; prev.tIng = m.t; continue; }
+      }
+      const dup = [...out].reverse().find((o) => near(o, m));
+      if (dup) {
+        for (const c of m.codes) if (!dup.codes.includes(c)) dup.codes.push(c);
+        dup.desc = dup.desc || m.desc; dup.city = dup.city || m.city; dup.street = dup.street || m.street; dup.url = dup.url || m.url; dup.spoed = dup.spoed || m.spoed; dup.prio = dup.prio ?? m.prio; dup.uitleg = dup.uitleg || m.uitleg; dup.n = (dup.n || 1) + 1;
+        continue;
+      }
+      out.push({ ...m, codes: [...m.codes] });
+    }
+    return { found, items: out.reverse() };
   }
-  _short(m, local) {
+  _knrmWhere(m) { return m.codes.length ? m.codes.map((c) => KNRM_ST[c]).join(' + ') : m.city || m.regio || 'Onbekende plek'; }
+  _local() {
+    const id = this.cfg.local, st = this.st(id);
+    if (!st) return { missing: true, items: [] };
+    const items = (st.attributes?.meldingen || []).map((m) => ({ ...m, t: Date.parse(m.tijd) })).filter((m) => !isNaN(m.t)).sort((x, y) => y.t - x.t);
+    return { items };
+  }
+  _short(m) {
     let t = m.tekst || dnst(m.dienst).l;
-    if (local && m.plaats) t = t.replace(new RegExp(`\\s*·\\s*naar ${m.plaats}$`), '').replace(new RegExp(`,\\s*${m.plaats}$`), '');
-    if (local && m.straat && !t.includes(m.straat)) t += ` · ${m.straat}`;
+    if (m.plaats) t = t.replace(new RegExp(`\\s*·\\s*naar ${m.plaats}$`), '').replace(new RegExp(`,\\s*${m.plaats}$`), '');
+    if (m.straat && !t.includes(m.straat)) t += ` · ${m.straat}`;
     return t;
   }
-  _rows(L, local, now) {
-    return L.items.map((m) => {
-      const d = dnst(m.dienst);
-      const sub = [local ? null : m.straat && m.straat !== m.plaats ? m.straat : null, m.urgentie_uitleg, m.incident?.samenvatting].filter(Boolean).join(' · ');
-      return `<a class="arow" style="--dc:${d.c}" ${m.url ? `href="${esc(m.url)}" target="_blank" rel="noopener"` : ''}><i></i><span class="mn"><b>${esc(this._short(m, local))}</b><small>${esc(sub)}</small></span><span class="mt">${m.spoed ? '<em>spoed</em>' : ''}${esc(ago(m.t, now))}</span></a>`;
-    }).join('');
-  }
-  _panel(sel, L, local, now) {
-    const box = this.el.querySelector(sel); if (!box) return;
+  _drawKnrm(K, now) {
+    const box = this.el.querySelector('.aknrm'); if (!box) return;
     const chips = box.querySelector('.achips'), list = box.querySelector('.alist');
-    const id = local ? this.cfg.local : this.cfg.knrm;
-    if (L.missing) { chips.innerHTML = ''; list.innerHTML = `<div class="empty">Sensor <code>${esc(id || '—')}</code> niet gevonden. Controleer de 112hier-integratie.</div>`; return; }
-    const d30 = L.items.filter((m) => now - m.t < 30 * 864e5);
-    if (local) {
-      const cnt = {}; d30.forEach((m) => { cnt[m.dienst] = (cnt[m.dienst] || 0) + 1; });
-      chips.innerHTML = Object.keys(DIENST).filter((k) => cnt[k]).map((k) => `<div style="--dc:${DIENST[k].c}" class="dchip"><span>${DIENST[k].l}</span><b>${cnt[k]}</b></div>`).join('') + `<div class="mspan"><span>Periode</span><b><small>afgelopen 30 dagen</small></b></div>`;
-    } else {
-      const m0 = new Date(now); m0.setDate(1); m0.setHours(0, 0, 0, 0);
-      const month = L.items.filter((m) => m.t >= +m0).length, sp = d30.filter((m) => m.spoed).length;
-      chips.innerHTML = `<div class="dchip" style="--dc:${DIENST.knrm.c}"><span>Deze maand</span><b>${month}</b></div><div><span>Afgelopen 30 dagen</span><b>${d30.length}${sp ? ` <small>${sp} met spoed</small>` : ''}</b></div>${L.items[0] ? `<div class="mspan"><span>Laatste uitruk</span><b><small>${esc(ago(L.items[0].t, now))}</small></b></div>` : ''}`;
-    }
-    list.innerHTML = L.items.length ? this._rows(L, local, now) : `<div class="mnone">${ico(local ? 'siren' : 'boat')}<span>${local ? 'Nog geen meldingen in Egmond bewaard.' : 'Nog geen KNRM-uitrukken bewaard.'}</span></div>`;
+    if (!K.found) { chips.innerHTML = ''; list.innerHTML = `<div class="empty">Geen KNRM-sensoren gevonden. Controleer <code>knrm</code> in de configuratie.</div>`; return; }
+    const m0 = new Date(now); m0.setDate(1); m0.setHours(0, 0, 0, 0);
+    const real = K.items.filter((m) => !m.ing);
+    const month = real.filter((m) => m.t >= +m0).length, d30 = real.filter((m) => now - m.t < 30 * 864e5).length;
+    const home = this.cfg.home_station || 'EAZ', hm0 = real.find((m) => m.codes.includes(home));
+    chips.innerHTML = `<div class="dchip" style="--dc:${DIENST.knrm.c}"><span>Deze maand</span><b>${month}</b></div><div><span>Afgelopen 30 dagen</span><b>${d30}</b></div><div class="dchip home" style="--dc:#4fc3f7"><span>${esc(KNRM_ST[home] || home)}</span><b><small>${hm0 ? esc(ago(hm0.t, now)) : 'niet in de lijst'}</small></b></div>`;
+    list.innerHTML = K.items.length ? K.items.map((m) => {
+      const sub = [m.desc || m.uitleg || '', m.street && !m.codes.length && !(m.desc || '').includes(m.street) ? m.street : '', m.ing ? 'alarm ingetrokken' : '', m.incident || ''].filter(Boolean).join(' · ');
+      const isHome = m.codes.includes(home);
+      return `<a class="arow${m.ing ? ' ing' : ''}${isHome ? ' home' : ''}" style="--dc:${DIENST.knrm.c}" ${m.url ? `href="${esc(m.url)}" target="_blank" rel="noopener"` : ''}><i></i><span class="mn"><b>${esc(this._knrmWhere(m))}</b><small>${esc(sub)}</small></span><span class="mt">${m.spoed && !m.ing ? '<em>spoed</em>' : ''}${esc(ago(m.t, now))}</span></a>`;
+    }).join('') : `<div class="mnone">${ico('boat')}<span>Nog geen KNRM-uitrukken bewaard.</span></div>`;
   }
-  _status(A, B, now) {
+  _drawLocal(L, now) {
+    const box = this.el.querySelector('.aloc'); if (!box) return;
+    const chips = box.querySelector('.achips'), list = box.querySelector('.alist');
+    if (L.missing) { chips.innerHTML = ''; list.innerHTML = `<div class="empty">Sensor <code>${esc(this.cfg.local || '—')}</code> niet gevonden. Controleer de 112hier-integratie.</div>`; return; }
+    const cnt = {}; L.items.filter((m) => now - m.t < 30 * 864e5).forEach((m) => { cnt[m.dienst] = (cnt[m.dienst] || 0) + 1; });
+    chips.innerHTML = Object.keys(DIENST).filter((k) => cnt[k]).map((k) => `<div style="--dc:${DIENST[k].c}" class="dchip"><span>${DIENST[k].l}</span><b>${cnt[k]}</b></div>`).join('') + `<div class="mspan"><span>Periode</span><b><small>afgelopen 30 dagen</small></b></div>`;
+    list.innerHTML = L.items.length ? L.items.map((m) => {
+      const d = dnst(m.dienst), sub = [m.urgentie_uitleg, m.incident?.samenvatting].filter(Boolean).join(' · ');
+      return `<a class="arow" style="--dc:${d.c}" ${m.url ? `href="${esc(m.url)}" target="_blank" rel="noopener"` : ''}><i></i><span class="mn"><b>${esc(this._short(m))}</b><small>${esc(sub)}</small></span><span class="mt">${m.spoed ? '<em>spoed</em>' : ''}${esc(ago(m.t, now))}</span></a>`;
+    }).join('') : `<div class="mnone">${ico('siren')}<span>Nog geen meldingen in Egmond bewaard.</span></div>`;
+  }
+  _status(K, L, now) {
     const box = this.el.querySelector('.astat'); if (!box) return;
     const win = (this.cfg.recent_minutes || 120) * 6e4;
-    if ((A.storing || A.unavailable) && (B.storing || B.unavailable)) {
-      box.className = 'glass pn s4 astat off';
-      box.innerHTML = `<div class="aico">${ico('siren')}</div><div><div class="big2">Ontvanger in storing</div><div class="sec">Er komen nu geen meldingen binnen${A.sinds ? ` (sinds ${esc(ago(Date.parse(A.sinds), now))})` : ''}. Dit betekent niet dat het rustig is.</div></div>`;
-      return;
-    }
-    const all = [...A.items.map((m) => ({ ...m, local: true })), ...B.items.filter((m) => !A.items.some((x) => x.id === m.id))].sort((x, y) => y.t - x.t);
-    const hot = all.filter((m) => now - m.t < win);
+    const rx = this._rx(this.cfg.local);
+    const hot = [
+      ...K.items.filter((m) => !m.ing && now - m.t < win).map((m) => ({ t: m.t, dienst: 'knrm', where: this._knrmWhere(m), spoed: m.spoed, info: m.desc || m.uitleg })),
+      ...L.items.filter((m) => m.dienst !== 'knrm' && now - m.t < win).map((m) => ({ t: m.t, dienst: m.dienst, where: m.straat ? `${m.straat}, ${m.plaats}` : m.plaats, spoed: m.spoed, info: [m.urgentie_uitleg, m.incident?.samenvatting].filter(Boolean).join(' · ') })),
+    ].sort((x, y) => y.t - x.t);
     if (hot.length) {
       const m = hot[0], d = dnst(m.dienst);
-      const where = m.local ? (m.straat ? `${m.straat}, ${m.plaats}` : m.plaats) : m.plaats;
       box.className = 'glass pn s4 astat on'; box.style.setProperty('--dc', d.c);
-      box.innerHTML = `<div class="aico">${ico(m.dienst === 'knrm' ? 'boat' : 'siren')}</div><div class="atx"><div class="big2">${esc(d.h)}${m.spoed ? ' <em>spoed</em>' : ''}</div><div class="sec">${esc(where || '')} · ${hm(m.t)} (${esc(ago(m.t, now))})${m.urgentie_uitleg ? ' · ' + esc(m.urgentie_uitleg) : ''}${m.incident?.samenvatting ? ' · ' + esc(m.incident.samenvatting) : ''}</div></div>${hot.length > 1 ? `<div class="amore">+${hot.length - 1} andere melding${hot.length > 2 ? 'en' : ''}</div>` : ''}`;
+      box.innerHTML = `<div class="aico">${ico(m.dienst === 'knrm' ? 'boat' : 'siren')}</div><div class="atx"><div class="big2">${esc(d.h)}${m.spoed ? ' <em>spoed</em>' : ''}</div><div class="sec">${esc(m.where || '')} · ${hm(m.t)} (${esc(ago(m.t, now))})${m.info ? ' · ' + esc(m.info) : ''}</div></div>${hot.length > 1 ? `<div class="amore">+${hot.length - 1} andere melding${hot.length > 2 ? 'en' : ''}</div>` : ''}`;
       return;
     }
-    const lastL = A.items[0], lastK = B.items[0];
-    box.className = 'glass pn s4 astat ok'; box.style.removeProperty('--dc');
-    box.innerHTML = `<div class="aico">${ico('siren')}</div><div><div class="big2">Rustig</div><div class="sec">Geen meldingen in de afgelopen ${Math.round(win / 36e5) || 1} uur${lastL ? ` · laatste in Egmond: ${esc(ago(lastL.t, now))}` : ''}${lastK ? ` · laatste KNRM-uitruk: ${esc(ago(lastK.t, now))} (${esc(lastK.plaats || '')})` : ''}</div></div>`;
+    const lastK = K.items.find((m) => !m.ing), lastL = L.items[0];
+    box.style.removeProperty('--dc');
+    box.className = `glass pn s4 astat ${rx.storing ? 'off' : 'ok'}`;
+    box.innerHTML = `<div class="aico">${ico('siren')}</div><div><div class="big2">Rustig</div><div class="sec">Geen meldingen in de afgelopen ${Math.round(win / 36e5) || 1} uur${lastK ? ` · laatste KNRM-uitruk: ${esc(ago(lastK.t, now))} (${esc(this._knrmWhere(lastK))})` : ''}${lastL ? ` · laatste in Egmond: ${esc(ago(lastL.t, now))}` : ''}${rx.storing ? ' · let op: 112hier-ontvanger in storing' : ''}</div></div>`;
   }
   update() {
-    const now = +this.now(), a = this.st(this.cfg.local), b = this.st(this.cfg.knrm);
-    const k = `${a?.last_updated}|${b?.last_updated}|${Math.floor(now / 6e4)}`; if (k === this._k) return; this._k = k;
-    const A = this._list(this.cfg.local), B = this._list(this.cfg.knrm);
-    this._status(A, B, now);
-    this._panel('.aloc', A, true, now);
-    this._panel('.aknrm', B, false, now);
+    const now = +this.now();
+    const k = [...this._ids(this.cfg.knrm), this.cfg.local].map((id) => this.st(id)?.last_updated).join('|') + '|' + Math.floor(now / 6e4);
+    if (k === this._k) return; this._k = k;
+    const K = this._knrm(), L = this._local();
+    this._status(K, L, now);
+    this._drawKnrm(K, now);
+    this._drawLocal(L, now);
   }
 }
 
@@ -1264,6 +1328,7 @@ export const PAGE_STYLE = `
 .astat.on { background: linear-gradient(90deg, color-mix(in srgb, var(--dc) 30%, transparent), rgba(255,255,255,.06)); box-shadow: inset 4px 0 0 var(--dc); } .astat.on .aico { color:var(--dc); background: color-mix(in srgb, var(--dc) 22%, transparent); animation: apulse 1.6s ease-in-out infinite; }
 @keyframes apulse { 50% { box-shadow: 0 0 0 8px color-mix(in srgb, var(--dc) 0%, transparent), 0 0 18px var(--dc); } }
 .astat em, .arow em { font-style:normal; font-size:10.5px; font-weight:600; text-transform:uppercase; letter-spacing:.06em; padding:2px 6px; border-radius:6px; background: rgba(255,90,80,.25); color:#ff8a80; margin-right:6px; vertical-align:2px; }
+.arow.ing { opacity:.55; } .arow.ing i { background:transparent; box-shadow:none; border:2px solid var(--dc); width:5px; height:5px; } .arow.home { background: rgba(79,195,247,.10); box-shadow: inset 3px 0 0 #4fc3f7; }
 .amore { font-size:12px; opacity:.7; white-space:nowrap; }
 .achips { margin-bottom:10px; } .dchip { box-shadow: inset 3px 0 0 var(--dc); } .dchip b { color:var(--dc); }
 .alist { display:flex; flex-direction:column; gap:6px; max-height:420px; overflow-y:auto; }

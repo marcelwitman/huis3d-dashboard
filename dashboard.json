@@ -246,9 +246,14 @@
       "icon": "mdi:alarm-light",
       "local": "sensor.112_egmond_aan_zee_meldingen_bewaard",
       "local_name": "Egmond aan Zee",
-      "knrm": "sensor.112_noord_holland_meldingen_bewaard",
+      "knrm": [
+        "sensor.knrm_noord_holland_kustwacht",
+        "sensor.knrm_noord_holland_regio",
+        "sensor.112_noord_holland_meldingen_bewaard"
+      ],
       "knrm_name": "KNRM Noord-Holland",
-      "recent_minutes": 120
+      "recent_minutes": 120,
+      "home_station": "EAZ"
     },
     {
       "type": "flights",
