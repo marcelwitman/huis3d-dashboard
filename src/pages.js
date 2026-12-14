@@ -1607,7 +1607,92 @@ class FlightsPage extends Page {
   }
 }
 
-const TYPES = { alarm: AlarmPage, flights: FlightsPage, lights: LightsPage, energy: EnergyPage, weather: WeatherPage, sea: SeaPage };
+// ---------- Water ----------
+// Warm water geschat uit het gasverbruik: de ketel stookt alleen voor tapwater.
+// liters = m³ gas × 9,77 kWh × rendement ÷ (0,001163 kWh/L·K × (gebruikstemp − leidingtemp))
+const WAT = '#6fb2ff';
+class WaterPage extends Page {
+  constructor(...a) { super(...a); this.range = 14; }
+  val(id, d) { const n = num(this.st(id)); return n == null ? d : n; }
+  factor() {
+    const c = this.cfg, eta = this.val(c.efficiency, 88) / 100, dt = Math.max(1, this.val(c.use_temp, 40) - this.val(c.cold_temp, 10));
+    return (9.77 * eta) / (0.001163 * dt);
+  }
+  pers() { return this.cfg.persons || 2; }
+  lpm() { return this.cfg.shower_lpm || 8; }
+  todayL() {
+    const c = this.cfg, s = num(this.st(c.today)); if (s != null) return s;
+    const g = num(this.st(c.gas_today)); return g == null ? null : g * this.factor();
+  }
+  render() {
+    const c = this.cfg;
+    this.el.innerHTML = this.head(c.name || 'Water', 'Warm water, geschat uit het gasverbruik van de ketel') + `
+      <div class="grid g4">
+        ${this.tile('today', 'drop', 'Warm water vandaag', WAT)}
+        ${this.tile('pp', 'drop', 'Per persoon vandaag', WAT)}
+        ${this.tile('avg', 'gauge', 'Gemiddeld per dag', WAT)}
+        ${this.tile('shower', 'water', 'Douchetijd vandaag', WAT)}
+        ${this.panel('s4 wday', `${ico('gauge')} Warm water per dag`, '<div class="wch"></div>', `<div class="seg">${[[7, '7 d'], [14, '14 d'], [30, '30 d']].map(([v, l]) => `<button data-g="range" data-v="${v}" class="${this.range === v ? 'on' : ''}">${l}</button>`).join('')}</div>`)}
+        ${this.panel('s2 wweek', `${ico('drop')} Deze week tegen vorige week`, '<div class="mrows wwk"></div>')}
+        ${this.panel('s2 wset', `${ico('temp')} Aannames`, '<div class="wst"></div>')}
+      </div>
+      <div class="lhint">Schatting: de ketel verwarmt alleen tapwater, dus elk kuub gas is warm water. Koud water (wc, wasmachine) telt niet mee. In de zomer is leidingwater warmer: zet de leidingtemperatuur dan op 15–17 °C.</div>`;
+    this.el.querySelectorAll('.seg [data-g="range"]').forEach((b) => b.addEventListener('click', () => {
+      this.range = +b.dataset.v; this.el.querySelectorAll('.seg [data-g="range"]').forEach((x) => x.classList.toggle('on', x === b)); this.draw();
+    }));
+    this.onClickMore('.tile[data-k="today"]', c.today || c.gas_today);
+    this.onClickMore('.tile[data-k="pp"]', c.today || c.gas_today);
+    this.el.querySelector('.wst').addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-e]'); if (!b) return;
+      const st = this.st(b.dataset.e); if (!st || !this.hass) return;
+      const a = st.attributes, step = Number(a.step) || 1, v = Math.min(Number(a.max ?? 1e9), Math.max(Number(a.min ?? -1e9), Number(st.state) + step * Number(b.dataset.d)));
+      this.hass.callService('input_number', 'set_value', { entity_id: b.dataset.e, value: Math.round(v * 100) / 100 });
+    });
+    this.watchSize();
+    this.draw();
+  }
+  update() {
+    if (!this.hass) return;
+    const c = this.cfg, L = this.todayL(), P = this.pers();
+    if (L == null) { this.setTile('today', '—', '', `Sensor ${c.today || c.gas_today} niet gevonden`); return; }
+    this.setTile('today', nf(L, 0), 'L', `${nf(this.val(c.gas_today, 0), 2)} m³ gas`);
+    this.setTile('pp', nf(L / P, 0), 'L', `${P} personen`);
+    this.setTile('shower', nf(L / this.lpm(), 0), 'min', `bij ${nf(this.lpm(), 0)} L/min`);
+    const rows = [[c.cold_temp, 'Leidingwater', '°C'], [c.use_temp, 'Gebruikstemperatuur', '°C'], [c.efficiency, 'Rendement ketel', '%']].filter((r) => r[0]);
+    const box = this.el.querySelector('.wst');
+    if (box) box.innerHTML = rows.map(([id, name, u]) => `<div class="wsr"><span>${name}</span><button data-e="${esc(id)}" data-d="-1">−</button><b>${this.st(id) ? nf(this.val(id, 0), u === '%' ? 0 : 1) : '—'} ${u}</b><button data-e="${esc(id)}" data-d="1">+</button></div>`).join('')
+      + `<div class="wsf">1 m³ gas ≈ <b>${nf(this.factor(), 0)} L</b> warm water</div>`;
+    const key = this.factor().toFixed(1) + '|' + Math.round(L);
+    if (key !== this._key) { this._key = key; this.draw(); }
+  }
+  async draw() {
+    const box = this.el.querySelector('.wch'); if (!box || !this.hass) return;
+    const c = this.cfg, ids = [].concat(c.gas_stats || []), f = this.factor(), P = this.pers();
+    const r = ids.length ? await this.daily(ids, 30) : {};
+    const m = new Map();
+    for (const id of ids) for (const p of r[id] || []) { if (p.v == null) continue; const d = new Date(p.t); d.setHours(0, 0, 0, 0); m.set(+d, (m.get(+d) || 0) + p.v * f); }
+    const d0 = new Date(this.now()); d0.setHours(0, 0, 0, 0);
+    const day = (k) => m.get(+d0 - k * DAY);
+    const items = [];
+    for (let k = this.range - 1; k >= 1; k--) { const t = +d0 - k * DAY; items.push({ label: dshort(t), title: new Date(t).toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' }), v: day(k) ?? null }); }
+    items.push({ label: 'vandaag', title: 'Vandaag (tot nu)', v: this.todayL(), hi: true });
+    box.innerHTML = barChart(this.w('.wch'), 230, items, { color: WAT, fmt: (v) => nf(v, 0), top: (v) => `${nf(v, 0)} L`, dim: 0.7 });
+    const full = [...Array(30).keys()].slice(1).map(day).filter((v) => v != null);
+    const avg = full.length ? full.reduce((a, b) => a + b, 0) / full.length : null;
+    this.setTile('avg', avg == null ? '—' : nf(avg, 0), avg == null ? '' : 'L', avg == null ? 'nog geen statistieken' : `laatste ${full.length} dagen · ${nf(avg / P, 0)} L p.p.`);
+    const sum = (a, b) => { let s = 0, n = 0; for (let k = a; k <= b; k++) { const v = day(k); if (v != null) { s += v; n++; } } return { s, n }; };
+    const now = sum(1, 7), prev = sum(8, 14), wk = this.el.querySelector('.wwk');
+    if (wk) {
+      const pct = prev.s > 0 && now.n === 7 && prev.n === 7 ? Math.round(((now.s - prev.s) / prev.s) * 100) : null;
+      const row = (name, o) => `<div><span>${name}</span><b>${o.n ? `${nf(o.s, 0)} L · ${nf(o.s / o.n / P, 0)} L p.p./dag` : '—'}</b></div>`;
+      wk.innerHTML = row('Laatste 7 dagen', now) + row('7 dagen daarvoor', prev)
+        + `<div><span>Verschil</span><b>${pct == null ? 'nog niet genoeg dagen' : `${pct > 0 ? '+' : ''}${pct}%`}</b></div>`
+        + `<div><span>Gas laatste 7 dagen</span><b>${now.n ? `${nf(now.s / f, 1)} m³` : '—'}</b></div>`;
+    }
+  }
+}
+
+const TYPES = { water: WaterPage, alarm: AlarmPage, flights: FlightsPage, lights: LightsPage, energy: EnergyPage, weather: WeatherPage, sea: SeaPage };
 // Voor het weerblok op het hoofddashboard
 export function windInfo(card, cfg) { return Page.prototype._wind.call({ cfg, st: (id) => card._st(id) }); }
 export { WX_NL, BFT, dirName, sunTimes as sunTimesFn };
@@ -1790,6 +1875,7 @@ export const PAGE_STYLE = `
 .ltt { position:relative; display:flex; flex-direction:column; min-width:0; line-height:1.2; } .ltt b { font-size:13px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .ltt small { font-size:11.5px; opacity:.6; font-variant-numeric: tabular-nums; }
 .lt.on .ltt small { color:#ffd88a; opacity:.95; }
 .lt.un { opacity:.45; }
+.wsr { display:flex; align-items:center; gap:8px; font-size:12.5px; padding:4px 0; } .wsr span { flex:1; opacity:.7; } .wsr b { min-width:62px; text-align:center; font-weight:600; color:#a9d1ff; font-variant-numeric:tabular-nums; } .wsr button { all:unset; cursor:pointer; width:30px; height:30px; border-radius:9px; display:grid; place-items:center; background:rgba(255,255,255,.08); font-size:16px; } .wsr button:active { background:rgba(111,178,255,.35); } .wwk b { color:#a9d1ff !important; } .wsf { margin-top:8px; font-size:12px; opacity:.65; } .wsf b { color:#a9d1ff; opacity:1; }
 .lhint { text-align:center; font-size:11.5px; opacity:.4; margin:4px 0 8px; }
 @media (max-width: 900px) { .lrooms { grid-template-columns: 1fr; } .lgrid { grid-template-columns: 1fr 1fr; } }
 

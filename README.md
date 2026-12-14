@@ -1,6 +1,6 @@
 # huis3d-dashboard
 
-Home Assistant-kaart (`custom:huis3d-card`): het huis in 3D met kaarten eromheen, plus tabbladen Lichten, Energie, Weer en Zee.
+Home Assistant-kaart (`custom:huis3d-card`): het huis in 3D met kaarten eromheen, plus tabbladen Lichten, Energie, Water, Weer en Zee.
 
 ## Hoe het bijwerken werkt
 - `dist/huis3d-card.js` is de gebouwde kaart (`npm install && npm run build`).
@@ -22,3 +22,7 @@ page_overrides:
 - Energie-tabblad: knop kWh/€ rechtsboven (onthouden per apparaat). Tarieven komen uit de Energie-instellingen van HA (stroom: gemiddelde van normaal en dal), of uit `price_electricity` / `price_gas` op de energiepagina.
 - `devices[].energy` + `room`: per verbruiker vandaag, gisteren, deze en vorige maand; apparaten met `room` vormen samen 'Verwarming per kamer'.
 - `fireplace` op de energiepagina: `hours` is een History Stats-sensor (tijd 'aan' vandaag, state_class total_increasing), zodat de teller in de langetermijnstatistiek blijft. Besparing = verbruik van `heaters` op hetzelfde uur zonder vuur (gemiddelde van `baseline_days` dagen) min het echte verbruik tijdens het stoken.
+
+## Water
+- `type: water`: warm water geschat uit het gasverbruik (de ketel stookt alleen tapwater). Liters = m³ gas × 9,77 kWh × rendement ÷ (0,001163 × (gebruikstemp − leidingtemp)).
+- `gas_stats` geeft de dagen terug (ook van voor de literteller), `today` is de template-sensor van vandaag; `cold_temp`, `use_temp` en `efficiency` zijn input_numbers die je op het tabblad met −/+ aanpast. `persons` en `shower_lpm` voor per persoon en douchetijd.

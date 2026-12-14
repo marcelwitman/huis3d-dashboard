@@ -205,6 +205,21 @@
       }
     },
     {
+      "type": "water",
+      "name": "Water",
+      "icon": "mdi:water",
+      "today": "sensor.warm_water_vandaag_geschat",
+      "gas_today": "sensor.hal_gas_meter_gas_vandaag",
+      "gas_stats": [
+        "sensor.hal_gas_meter_gas"
+      ],
+      "cold_temp": "input_number.water_koud_temperatuur",
+      "use_temp": "input_number.water_gebruikstemperatuur",
+      "efficiency": "input_number.ketel_rendement_tapwater",
+      "persons": 2,
+      "shower_lpm": 8
+    },
+    {
       "type": "weather",
       "name": "Weer",
       "icon": "cloud",
