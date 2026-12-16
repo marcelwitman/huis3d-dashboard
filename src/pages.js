@@ -336,6 +336,7 @@ class EnergyPage extends Page {
           ${st ? this.panel('pyears', 'Gas per maand, per jaar', '<div class="ylg" data-y="gas"></div><div class="ch" data-ch="y-gas"></div><div class="ytot" data-y="gas"></div>') : ''}
         </div>
       </div>
+      ${c.standby ? `<div class="grid g4" style="margin-top:14px">${this.panel('s4 psb', `${ico('power')} Sluimerverbruik`, '<div class="sb"></div>', '<span class="sbnow"></span>')}</div>` : ''}
       ${c.notes ? `<div class="grid g4" style="margin-top:14px">${this.panel('s4 pnotes', 'Wat veranderde er', this.notes(c.notes))}</div>` : ''}`;
     const map = { power: c.power, el: c.electricity_today, gas: c.gas_today, sol: c.solar_today };
     for (const [k, id] of Object.entries(map)) this.onClickMore(`.tile[data-k="${k}"]`, id);
@@ -569,6 +570,7 @@ class EnergyPage extends Page {
     await this.loadPower(+d0);
     await this.loadDevStats(+d0);
     await this.loadFire(+d0);
+    await this.loadStandby(+d0);
     const ids = [c.electricity_today, c.gas_today].filter(Boolean);
     this.days = ids.length ? await this.daily(ids, this.range) : {};
     this.long = {};
@@ -590,6 +592,7 @@ class EnergyPage extends Page {
     if (gm) { const d0 = new Date(this.now()); d0.setHours(0, 0, 0, 0); const m0 = +new Date(d0.getFullYear(), d0.getMonth(), 1); let s = 0; for (const [t, v] of gm) if (t >= m0 && t < +d0) s += v; s += g.n || 0; this.setTile('gasm', ...this.tq('gas', s, 1), `${d0.getDate()} ${d0.getDate() === 1 ? 'dag' : 'dagen'} · ${this.fq('gas', s / d0.getDate(), 2)} per dag`); }
     if (c.solar_today) { const s = this.fmtEnt(c.solar_today, 2); this.setTile('sol', s.v, s.u, ''); }
     else if (o) { const pts = daySeries(this.now(), o); this.setTile('sol', nf(energy(pts, +this.now()), 2), 'kWh', `max ${nf(energy(pts), 1)} kWh bij heldere lucht`); }
+    this.liveStandby();
     // verbruikers
     const P = this.pdata, kwhDev = (id) => (P?.grid[id] || []).reduce((a, v) => a + (v > 0 ? v : 0), 0) * (5 / 60) / 1000;
     const devs = (c.devices || []).map((d, i) => ({ ...d, color: d.color || DEV_COLORS[i % DEV_COLORS.length], n: num(this.st(d.entity)) ?? 0, e: kwhDev(d.entity) })).sort((a, b) => b.n - a.n || b.e - a.e);
@@ -688,6 +691,62 @@ class EnergyPage extends Page {
       ${F.list.length ? `<div class="fev">${F.list.slice(0, 12).map((x) => `<div class="fe"><span>${ds(x.t)}</span><div class="fbar"><i style="width:${(x.h / max) * 100}%"></i></div><b>${nf(x.h, 1)} u</b><small>${x.saved > 0.05 ? '−' + this.fq('el', x.saved, 1) : ''}</small></div>`).join('')}</div>` : `<div class="empty">${F.on ? 'De kachel brandt nu: deze avond telt mee zodra er een half uur op staat.' : 'Nog geen avond met de houtkachel aan. Zet de knop Houtkachel op het huis aan als je stookt, dan telt hij hier mee.'}</div>`}
       <div class="yfoot">${since}. Schatting van de besparing: per uur dat het vuur brandt, wat de kachel in de woonkamer op dat uur van de dag gemiddeld verbruikt zonder vuur (laatste ${this.cfg.fireplace.baseline_days ?? 28} dagen), min wat hij toen echt verbruikte. De warmte die na het stoken blijft hangen telt niet mee, dus de echte besparing is eerder hoger.${F.base ? '' : ' Er is nog te weinig verbruiksdata voor een goede vergelijking.'}</div>`;
   }
+  // ---------- sluimerverbruik ----------
+  // Basislast per nacht = laagste uurgemiddelde van de P1 tussen night[0] en night[1] uur.
+  async loadStandby(d0) {
+    const S = this.cfg.standby; if (!S) return;
+    const id = S.power || this.cfg.power, days = S.days ?? 30, [h0, h1] = S.night || [0, 6], now = +this.now();
+    let rows = [];
+    try {
+      const r = await this.ws({ type: 'recorder/statistics_during_period', start_time: new Date(d0 - days * DAY).toISOString(), end_time: new Date(now).toISOString(), statistic_ids: [id], period: 'hour', types: ['mean'] });
+      rows = (r?.[id] || []).map((p) => [typeof p.start === 'number' ? p.start : Date.parse(p.start), p.mean]).filter((x) => x[1] != null);
+    } catch (e) { rows = []; }
+    const kw = this.st(id)?.attributes.unit_of_measurement === 'kW' ? 1000 : 1, nights = new Map();
+    for (const [t, v0] of rows) {
+      const d = new Date(t), h = d.getHours(), v = v0 * kw; if (h < h0 || h >= h1) continue;
+      d.setHours(0, 0, 0, 0); const n = nights.get(+d) || { t: +d, min: Infinity, at: null, k: 0 };
+      if (v < n.min) { n.min = v; n.at = t; } n.k++; nights.set(+d, n);
+    }
+    this.sb = [...nights.values()].filter((n) => n.k >= Math.max(1, h1 - h0 - 1)).sort((a, b) => a.t - b.t);
+  }
+  drawStandby() {
+    const box = this.el.querySelector('.sb'), S = this.cfg.standby; if (!box || !S) return;
+    const N = this.sb || [], last = N[N.length - 1], base = last?.min ?? null, meas = S.measured || [];
+    const yr = (w) => (w * 8760) / 1000, known = meas.reduce((a, m) => a + (m.base ?? m.watts ?? 0), 0), unk = base != null ? Math.max(0, base - known) : null;
+    const ds = (t) => new Date(t).toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '');
+    const hh = (t) => new Date(t).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+    const per = (w) => `${this.fq('el', yr(w), 0)} per jaar`;
+    const cols = meas.map((m, i) => m.color || DEV_COLORS[i % DEV_COLORS.length]);
+    // gestapelde balk: wat er bij de laagste waarde aan stond
+    const tot = Math.max(base || 0, known, 1);
+    const segs = meas.map((m, i) => ({ n: m.name, w: m.base ?? m.watts ?? 0, c: cols[i] })).filter((x) => x.w > 0);
+    if (unk) segs.push({ n: 'Nog onbekend', w: unk, c: 'unk' });
+    const stack = `<div class="sbbar">${segs.map((x) => `<i class="${x.c === 'unk' ? 'unk' : ''}" style="width:${(x.w / tot) * 100}%;${x.c === 'unk' ? '' : `background:${x.c}`}" title="${esc(x.n)}: ${nf(x.w, 1)} W"></i>`).join('')}</div>
+      <div class="plg sblg">${segs.map((x) => `<span><i class="${x.c === 'unk' ? 'unk' : ''}" style="${x.c === 'unk' ? '' : `background:${x.c}`}"></i>${esc(x.n)} <b class="w">${nf(x.w, x.w < 10 ? 1 : 0)} W</b></span>`).join('')}</div>`;
+    const prev = N.slice(0, -1).map((n) => n.min), avg = prev.length ? prev.reduce((a, b) => a + b, 0) / prev.length : null;
+    const stats = `<div class="fst sbst">
+        <div><span>Basislast vannacht</span><b>${base != null ? nf(base, 0) + ' W' : '—'}</b><small>${last ? `laagste uur ${hh(last.at)}–${hh(last.at + 3600e3)}${avg != null ? ` · eerdere nachten ${nf(avg, 0)} W` : ''}` : 'nog geen nacht gemeten'}</small></div>
+        <div><span>Verklaard</span><b>${nf(known, 0)} W</b><small>${meas.length} meting${meas.length === 1 ? '' : 'en'} met een meetstekker</small></div>
+        <div><span>Nog onbekend</span><b>${unk != null ? nf(unk, 0) + ' W' : '—'}</b><small>${unk != null ? `≈ ${per(unk)}` : ''}</small></div>
+      </div>`;
+    const items = N.map((n) => ({ label: String(new Date(n.t).getDate()), title: `Nacht naar ${ds(n.t)}`, v: n.min, hi: n === last }));
+    const chart = items.length ? barChart(this.w('[data-ch="sb"]'), 150, items, { color: EL, fmt: (v) => nf(v, 0), top: (v) => `${nf(v, 0)} W` }) : '<div class="empty">Nog geen nachten in de statistieken.</div>';
+    const mrows = meas.map((m, i) => `<tr${m.entity ? ` data-e="${esc(m.entity)}"` : ''}><td><i style="background:${cols[i]}"></i>${esc(m.name)}${m.detail ? `<small>${esc(m.detail)}</small>` : ''}</td><td class="nw">${esc(m.when || '')}</td><td class="n"><b>${nf(m.watts, 1)} W</b>${m.note ? `<small>${esc(m.note)}</small>` : ''}</td><td class="n">${this.fq('el', yr(m.watts), 0)}</td></tr>`).join('');
+    const mt = meas.length ? `<table class="tt dct sbt"><thead><tr><th>Apparaat</th><th>Gemeten</th><th class="n">Sluimer</th><th class="n">Per jaar</th></tr></thead><tbody>${mrows}<tr class="sub"><td>Samen</td><td></td><td class="n">${nf(meas.reduce((a, m) => a + (m.watts || 0), 0), 1)} W</td><td class="n">${this.fq('el', yr(meas.reduce((a, m) => a + (m.watts || 0), 0)), 0)}</td></tr></tbody></table>` : '<div class="empty">Nog niets gemeten.</div>';
+    const todo = (S.todo || []).length ? `<div class="nsub sbh">Nog te meten</div><table class="nt sbtodo"><thead><tr><th>#</th><th>Wat</th><th>Waar</th><th>Verwachting</th><th>Hoe</th></tr></thead><tbody>${S.todo.map((t, i) => `<tr><td>${i + 1}</td><td>${esc(t.what)}</td><td>${esc(t.where || '')}</td><td class="nw">${esc(t.expect || '')}</td><td>${esc(t.how || '')}</td></tr>`).join('')}</tbody></table>` : '';
+    box.innerHTML = `<div class="sbg">
+        <div>${stats}${stack}<div class="nsub sbh">Basislast per nacht (laagste uurgemiddelde ${String((S.night || [0, 6])[0]).padStart(2, '0')}–${String((S.night || [0, 6])[1]).padStart(2, '0')} uur)</div><div class="ch" data-ch="sb">${chart}</div></div>
+        <div><div class="nsub sbh">Gemeten</div>${mt}</div>
+      </div>${todo}
+      <div class="yfoot">Verklaard = wat de gemeten apparaten verbruiken op het rustigste moment van de nacht (een koelkast die dan stilstaat telt als 0). Per jaar = sluimer × 24 uur × 365 dagen${this.price ? `, tegen € ${nf(this.price.el, 3)} per kWh` : ''}.${S.footnote ? ' ' + esc(S.footnote) : ''} <b>P1-methode</b> voor wat niet aan een stekker kan: laat op de avond het vermogen aflezen, één apparaat uitzetten, een minuut wachten en opnieuw aflezen.</div>`;
+    box.querySelectorAll('tr[data-e]').forEach((x) => x.addEventListener('click', () => this.card._moreInfo(x.dataset.e)));
+    this.liveStandby();
+  }
+  liveStandby() {
+    const box = this.el.querySelector('.sbnow'), plugs = this.cfg.standby?.plugs || []; if (!box) return;
+    box.innerHTML = plugs.length ? `<span class="sbl">Nu aan het meten</span>${plugs.map((p) => { const n = num(this.st(p.entity)); return `<span class="sbp" data-e="${esc(p.entity)}">${esc(p.label)} <b>${n != null ? nf(n, n < 10 ? 1 : 0) + ' W' : '—'}</b></span>`; }).join('')}` : '';
+    box.querySelectorAll('.sbp').forEach((x) => x.addEventListener('click', () => this.card._moreInfo(x.dataset.e)));
+  }
   _cmp(k, today) {
     const id = k === 'el' ? this.cfg.electricity_today : this.cfg.gas_today, arr = (this.days?.[id] || []).map((x) => x.v).filter((v) => v != null);
     if (!arr.length || today == null) return '';
@@ -696,7 +755,7 @@ class EnergyPage extends Page {
   }
   draw() {
     const c = this.cfg, now = +this.now(), d0 = new Date(now); d0.setHours(0, 0, 0, 0);
-    this.drawPower(); this.drawGasHours(); this.drawDevCost(); this.drawFire();
+    this.drawPower(); this.drawGasHours(); this.drawDevCost(); this.drawFire(); this.drawStandby();
     for (const k of ['el', 'gas']) if (this.long?.[k]) { this.compare(k, this.long[k]); this.years(k, this.long[k]); }
     for (const [k, id, col, unit, dec] of [['el', c.electricity_today, EL, 'kWh', 1], ['gas', c.gas_today, GAS, 'm³', 1]]) {
       const box = this.el.querySelector(`[data-ch="${k}"]`); if (!box) continue;
@@ -1847,6 +1906,16 @@ export const PAGE_STYLE = `
 .pdev .devs { display:grid; grid-template-columns: 1fr 1fr; gap:10px 18px; }
 .dev.idle { opacity:.55; } .dev small { font-size:10.5px; opacity:.5; } .dn span i { display:inline-block; width:8px; height:8px; border-radius:2px; margin-right:7px; }
 .pyears .ytot { max-width:none; }
+.sbg { display:grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap:22px; align-items:start; }
+.sbst b { color:#ffd27a; } .sbh { margin:12px 0 6px 2px; }
+.sbbar { display:flex; height:14px; border-radius:7px; overflow:hidden; background: rgba(255,255,255,.05); }
+.sbbar i { display:block; height:100%; } .sbbar i + i { box-shadow: inset 1px 0 0 rgba(0,0,0,.35); }
+.unk { background: repeating-linear-gradient(135deg, rgba(255,255,255,.22) 0 4px, rgba(255,255,255,.08) 4px 8px) !important; }
+.sblg b.w::after { content:''; } .sbt td small { display:block; font-size:11px; opacity:.5; margin-left:16px; } .sbt td.n small { margin-left:0; }
+.sbtodo td:first-child { opacity:.5; width:18px; } .sbtodo .nw, .sbt .nw { white-space:nowrap; }
+.sbnow { display:flex; gap:6px; align-items:center; flex-wrap:wrap; font-size:11.5px; } .sbnow .sbl { opacity:.5; }
+.sbp { cursor:pointer; padding:3px 9px; border-radius:20px; background: rgba(255,210,122,.12); } .sbp b { font-weight:600; font-variant-numeric: tabular-nums; }
+@media (max-width: 1100px) { .sbg { grid-template-columns: 1fr; } }
 @media (max-width: 900px) { .esplit { grid-template-columns: 1fr; } }
 
 .lbar { display:flex; justify-content:space-between; align-items:center; gap:12px; margin:-4px 0 14px; flex-wrap:wrap; }

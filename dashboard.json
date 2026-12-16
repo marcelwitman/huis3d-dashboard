@@ -202,6 +202,114 @@
         "season_start": "10-01",
         "min_hours": 0.5,
         "baseline_days": 28
+      },
+      "standby": {
+        "power": "sensor.hal_p1_meter_vermogen",
+        "night": [
+          0,
+          6
+        ],
+        "days": 30,
+        "plugs": [
+          {
+            "entity": "sensor.badkamer_badkamer_verwarming_plug_vermogen",
+            "label": "HP T630"
+          },
+          {
+            "entity": "sensor.keuken_wasmachine_vermogen",
+            "label": "Stekkerdoos keuken"
+          }
+        ],
+        "measured": [
+          {
+            "name": "Stekkerdoos tv-hoek",
+            "detail": "tv + Google TV Streamer",
+            "when": "nacht 14/15 dec",
+            "watts": 10.4,
+            "base": 10.4,
+            "note": "constant; tv kan ook op ~1 W"
+          },
+          {
+            "name": "Koelkast",
+            "when": "nacht 14/15 dec",
+            "watts": 13.9,
+            "base": 0,
+            "note": "gemiddeld; rondes van ~25 min op ~53 W"
+          },
+          {
+            "name": "HP T630",
+            "detail": "Home Assistant",
+            "when": "nacht 15/16 dec",
+            "watts": 5.1,
+            "base": 4.0,
+            "note": "4–20 W"
+          },
+          {
+            "name": "Stekkerdoos keuken",
+            "detail": "boiler, Google Home, temp.meter, laders, wasmachine",
+            "when": "nacht 15/16 dec",
+            "watts": 13.6,
+            "base": 7.1,
+            "note": "gemiddeld; 7–30 W"
+          }
+        ],
+        "todo": [
+          {
+            "what": "Zyxel T-54-modem + powerline-adapter",
+            "where": "overloop (kastje)",
+            "expect": "10–15 W",
+            "how": "stekker voor de stekkerdoos; nooit uitschakelen"
+          },
+          {
+            "what": "TP-Link Archer + powerline-adapter",
+            "where": "schuur",
+            "expect": "6–10 W",
+            "how": "stekker voor de stekkerdoos"
+          },
+          {
+            "what": "Glasvezelkastje",
+            "where": "meterkast",
+            "expect": "5–8 W",
+            "how": "stekker of P1-methode"
+          },
+          {
+            "what": "Tv en streamer apart",
+            "where": "woonkamer",
+            "expect": "1–10 W",
+            "how": "streamer 1 minuut eruit, verschil aflezen"
+          },
+          {
+            "what": "Soundbar + platenspeler",
+            "where": "woonkamer",
+            "expect": "1–5 W",
+            "how": "stekker (als ze niet al op de tv-stekkerdoos zitten)"
+          },
+          {
+            "what": "IKEA Dirigera, Google-speakers, slimme lampen en stekkers",
+            "where": "heel huis",
+            "expect": "5–15 W samen",
+            "how": "hubs per stekker; lampen met de P1-methode"
+          },
+          {
+            "what": "Magnetron, oven/kookplaat, koffiezetter",
+            "where": "keuken",
+            "expect": "1–5 W",
+            "how": "stekker of P1-methode"
+          },
+          {
+            "what": "Pc, monitor en laders",
+            "where": "kantoor",
+            "expect": "1–10 W",
+            "how": "stekker voor de stekkerdoos bij het bureau"
+          },
+          {
+            "what": "Laders, wekkers en overige stekkers",
+            "where": "slaapkamer e.d.",
+            "expect": "1–3 W",
+            "how": "stekker of eruit trekken"
+          }
+        ],
+        "footnote": "Al bekend via een eigen meetstekker: droger, IR-paneel keuken, lichtsnoer tuin en ventilator badkamer staan 's nachts op ~0 W."
       }
     },
     {
