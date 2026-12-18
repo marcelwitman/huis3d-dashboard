@@ -31,5 +31,5 @@ page_overrides:
 - `type: space`: noorderlichtkans voor Egmond (Kp, OVATION, zonnewind/Bz en bewolking uit de weerverwachting), hemelkaart met Starlinks/ISS, lanceringen (The Space Devs), zichtbare overkomsten (ISS, Tiangong, verse Starlink-treinen), maan, meteorenzwermen en zonnevlammen.
 - Alles wordt in de browser opgehaald en per apparaat bewaard (localStorage). CelesTrak levert een set hooguit eens per 2 uur per adres; een tweede apparaat thuis kan dus even op de baangegevens wachten.
 - Noorderlicht in het 3D-model: verschijnt 's nachts vanaf ongeveer 20% kans. Voorbeeld forceren: `localStorage.setItem('huis3d-aurora', 80)` (weghalen met `removeItem`). Uitzetten met `aurora: false`.
-- Zonnetijdschuif: strook onder de schuif laat zien wanneer de zon op de panelen schijnt (schaduw van dakkapel, schoorsteen, buurhuis en bomen meegerekend).
+- Zonnetijdschuif: strook onder de schuif laat zien wanneer de zon op de panelen schijnt (schaduw van dakkapel, schoorsteen, buurhuis en bomen meegerekend). Het buurhuis aan de panelenkant (gespiegeld, direct tegen het onze) staat onzichtbaar in het model en werpt alleen schaduw op de panelen, het dak en de grond.
 - Zee: blok Golven (golfhoogte, periode, deining) uit Open-Meteo Marine; `waves: false` om uit te zetten, `wave_latitude`/`wave_longitude` voor een ander punt.

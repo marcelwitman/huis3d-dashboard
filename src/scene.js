@@ -358,25 +358,17 @@ export class HouseScene {
 
   setSolar(level) { this.solarLevel = Math.max(0, Math.min(1, level || 0)); }
 
-  // 'solid' | 'ghost' | 'hidden'
-  setNeighbour(mode = 'solid') { this._nbMode = mode; this._applyNeighbour(); }
+  // Buurhuis: onzichtbaar, werpt alleen schaduw. 'hidden' zet ook de schaduw uit.
+  setNeighbour(mode = 'shadow') { this._nbMode = mode; this._applyNeighbour(); }
   _applyNeighbour() {
-    let mode = this._nbMode || 'solid';
-    if (this.view === 'solar' && mode === 'solid') mode = 'ghost';
     const NB = this.house?.neighbour; if (!NB) return;
-    NB.visible = mode !== 'hidden';
-    NB.traverse((o) => {
-      if (!o.isMesh) return;
-      if (!o.userData.ownMat) { o.material = o.material.clone(); o.userData.ownMat = true; }
-      const m = o.material; m.transparent = mode === 'ghost'; m.opacity = mode === 'ghost' ? 0.22 : 1; m.depthWrite = mode !== 'ghost';
-      o.castShadow = mode !== 'hidden'; m.needsUpdate = true;
-    });
+    const on = this._nbMode !== 'hidden';
+    NB.traverse((o) => { if (o.isMesh) o.castShadow = on; });
+    this._blk = null; // schaduwberekening panelen opnieuw opbouwen
   }
 
   setView(view, instant) {
     this.view = view;
-    // op de zonne-slide het buurhuis doorzichtig maken, anders staat het voor de panelen
-    this._applyNeighbour();
     const v = VIEWS[view] || VIEWS.house;
     const to = { pos: new THREE.Vector3(...v.pos), target: new THREE.Vector3(...v.target) };
     if (instant) { this.camera.position.copy(to.pos); this.controls.target.copy(to.target); this._anim = null; return; }

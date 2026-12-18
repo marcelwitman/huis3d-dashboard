@@ -278,6 +278,19 @@ export function buildHouse() {
   const ridgeM = M(0xffffff, { map: tileTex(1, RD / 0.42), roughness: 0.92 }); // nokpannen, zelfde grijs als de dakpannen
   const ridge = (p) => { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, RD, 10, 1, false, 0, Math.PI), ridgeM); r.rotation.x = Math.PI / 2; r.rotation.y = Math.PI / 2; r.position.set(2.94, RID + 0.12, D / 2); r.castShadow = true; p.add(r); };
   ridge(G);
+  // buurhuis aan de kant van de zonnepanelen (zelfde huis, gespiegeld, direct tegen het onze; uit het eigen model).
+  // Je ziet het niet: het werpt alleen schaduw, op de panelen, het dak en de grond.
+  { const NB = new THREE.Group(); NB.position.x = 11.76 + 0.13; NB.scale.x = -1; H.add(NB); out.neighbour = NB;
+    const sh = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+    const nb = (w, h, d, x, y, z, g = NB) => { const o = box(w, h, d, x, y, z, sh, g); o.receiveShadow = false; return o; };
+    nb(5.88, EAVE, D, 2.94, EAVE / 2, D / 2); // voorhuis
+    for (const z of [-0.125, D - 0.125]) { const g = new THREE.Mesh(new THREE.ExtrudeGeometry(gs, { depth: 0.25, bevelEnabled: false }), sh); g.position.z = z; g.castShadow = true; NB.add(g); }
+    for (const left of [true, false]) { const g = new THREE.Group(); g.position.set(left ? (2.94 - 0.35) / 2 : (2.94 + 6.23) / 2, (EAVE - 0.25 + RID) / 2 + 0.05, D / 2); g.rotation.z = left ? ang : -ang; nb(L, 0.14, RD, 0, 0, 0, g); NB.add(g); }
+    { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, RD, 10, 1, false, 0, Math.PI), sh); r.rotation.x = Math.PI / 2; r.rotation.y = Math.PI / 2; r.position.set(2.94, RID + 0.12, D / 2); r.castShadow = true; NB.add(r); }
+    nb(0.45, 1.6, 0.45, 2.53, 6.2, 0.4); // schoorsteen
+    nb(1.3, 1.35, 1.47, 0.85, 3.95, 2.4); nb(1.5, 0.12, 1.7, 0.8, 4.68, 2.4); // dakkapel
+    nb(2.2, 2.5, 5.33, 4.78, 1.25, 6.93); { const r = nb(2.7, 0.12, 5.6, 4.7, 2.88, 6.93); r.rotation.z = 0.29; } // uitbouw met lessenaarsdak
+    nb(0.06, 1.8, 5.33, 0, 0.9, 6.93); } // schutting tussen de tuinen
   // dakramen: antraciet kozijn rondom met licht glas erin
   const skyGlass = M(0xb8d0e0, { roughness: 0.06, metalness: 0.35 }), skyFrame = M(0x3a3e44, { roughness: 0.55, metalness: 0.3 });
   const skylight = (x, z, g) => {
