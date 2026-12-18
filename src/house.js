@@ -196,9 +196,9 @@ export function buildHouse() {
   // ---- huis ----
   const G = new THREE.Group(); H.add(G);
   box(5.88, 0.12, 4.27, 2.94, 0.0, 2.13, mat.slab, G, false); box(2.2, 0.12, 5.33, 4.78, 0.0, 6.93, mat.slab, G, false);
-  wall(0, 0, 5.88, 0, EAVE, mat.brick, G); const wBack = wall(0.125, D, 3.68, D, EAVE, mat.render, G, 0, 0.27); /* achtergevel wit gestuct */ box(3.805, 0.4, 0.29, 1.9025, 0.2, D, M(0x3b3d40, { roughness: 0.9 }), G); /* donkergrijze plint, 40 cm */ const wEast = wall(0, 0, 0, D, EAVE, mat.brick, G); wall(5.88, 0, 5.88, D, EAVE, mat.brick2, G);
+  wall(0, 0, 5.88, 0, EAVE, mat.brick, G); const wBack = wall(0.125, D, 3.68, D, EAVE, mat.render, G, 0, 0.27); /* achtergevel wit gestuct */ box(3.805, 0.4, 0.29, 1.9025, 0.2, D, M(0x3b3d40, { roughness: 0.9 }), G); /* donkergrijze plint, 40 cm */ const wEast = wall(0, 0, 0, D, EAVE, mat.brick, G); const wWest = wall(5.88, 0, 5.88, D, EAVE, mat.brick2, G);
   // uitbouw (keuken + badkamer) met lessenaarsdak
-  const uEast = wall(3.68, D, 3.68, 9.6, 2.5, mat.render, G); wall(5.88, D, 5.88, 9.6, 3.2, mat.brick2, G); const uBack = wall(3.68, 9.6, 5.63, 9.6, 2.5, mat.render, G); // stopt tegen de zijgevel (geen overlap = geen geflikker)
+  const uEast = wall(3.68, D, 3.68, 9.6, 2.5, mat.render, G); const uWest = wall(5.88, D, 5.88, 9.6, 3.2, mat.brick2, G); wWest.receiveShadow = uWest.receiveShadow = false; /* gedeelde muur met het buurhuis: daar valt geen schaduw op */ const uBack = wall(3.68, 9.6, 5.63, 9.6, 2.5, mat.render, G); // stopt tegen de zijgevel (geen overlap = geen geflikker)
   const uRoof = box(2.7, 0.12, 5.6, 4.7, 2.88, 6.93, mat.tile, G); uRoof.rotation.z = 0.29; const uGutter = box(0.13, 0.12, 5.6, 3.42, 2.5, 6.93, M(0xd6d8d6, { roughness: 0.5 }), G, false); // witte goot
   // witte driehoeken die de uitbouw dichtmaken onder/boven het schuine dak (de muren eronder zijn rechthoekig)
   const uTri = []; { const k = Math.tan(0.29), yBot = (x) => 2.817 + (x - 4.7) * k - 0.01, yTop = (x) => 2.943 + (x - 4.7) * k;
