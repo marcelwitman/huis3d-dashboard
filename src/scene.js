@@ -6,6 +6,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { buildHouse, BOUNDS, ROOMS } from './house.js';
 import { Smoke } from './smoke.js';
 import { WeatherFX } from './weatherfx.js';
+import { Aurora3D } from './aurora3d.js';
 
 function rnd(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
 function grassTex() {
@@ -69,6 +70,7 @@ export class HouseScene {
     this._buildWorld();
     this._buildSky();
     try { this.fx = new WeatherFX(this.scene, this.world, BOUNDS, this.house.trees); } catch (e) { this.fx = null; }
+    try { this.aurora = new Aurora3D(this.scene, new THREE.Vector3(...CENTER), this.camera); } catch (e) { this.aurora = null; }
     this.wx = { clouds: 0, rain: 0, fog: 0 };
     try { this.smoke = this.house.chimneyTop ? new Smoke(this.world, this.house.chimneyTop) : null; } catch (e) { this.smoke = null; }
     this.fire = false;
@@ -326,6 +328,34 @@ export class HouseScene {
     return out;
   }
 
+  // noorderlicht 0..1 (alleen 's nachts zichtbaar)
+  setAurora(level) { this.aurora?.set(level); }
+
+  // Welk deel van elk zonnepaneel in de zon ligt (0..1), met echte schaduw van dakkapel, schoorsteen, buurhuis en bomen.
+  panelSun(az, alt) {
+    const P = this.house?.panels || []; if (!P.length) return [];
+    if (alt == null || alt <= 0.3) return P.map(() => 0);
+    if (!this._blk) {
+      this._blk = []; this.world.updateMatrixWorld(true);
+      this.world.traverse((o) => { if (o.isMesh && o.castShadow && !P.includes(o)) this._blk.push(o); });
+      this._rc = new THREE.Raycaster(); this._rc.far = 200;
+    }
+    const dir = sunDir(az, alt).normalize(), n = new THREE.Vector3(), p = new THREE.Vector3();
+    return P.map((m) => {
+      m.updateMatrixWorld(true);
+      n.set(0, 1, 0).transformDirection(m.matrixWorld);
+      if (n.dot(dir) <= 0.02) return 0;
+      const g = m.geometry.parameters || { width: 1.6, height: 0.05, depth: 1 };
+      let lit = 0, tot = 0;
+      for (const fx of [-0.38, 0, 0.38]) for (const fz of [-0.38, 0, 0.38]) {
+        p.set(fx * g.width, g.height / 2 + 0.02, fz * g.depth).applyMatrix4(m.matrixWorld);
+        this._rc.set(p, dir); tot++;
+        if (!this._rc.intersectObjects(this._blk, false).length) lit++;
+      }
+      return lit / tot;
+    });
+  }
+
   setSolar(level) { this.solarLevel = Math.max(0, Math.min(1, level || 0)); }
 
   // 'solid' | 'ghost' | 'hidden'
@@ -401,6 +431,7 @@ export class HouseScene {
     const dt = this._lt ? Math.min(0.1, (t - this._lt) / 1000) : 0; this._lt = t;
     for (const f of Object.values(this.flows || {})) if (f.g.visible) f.tex.offset.x -= f.speed * dt;
     this.fx?.tick(t, dt, this.night);
+    this.aurora?.tick(t, dt, this.night);
     this.smoke?.tick(t, dt, this.fx?.cur.wind || 0, this.fx?.s.windDir ?? 250, this.night, this.interior);
     { const F = this.house?.interior?.fire; if (F) { const fl = this.fire ? 0.8 + 0.15 * Math.sin(t / 90) + 0.1 * Math.sin(t / 37 + 1) : 0; F.mat.emissiveIntensity = 1.8 * fl; F.light.intensity = fl * (this.night ? 1.8 : 0.9); } }
     // rolgordijnen woonkamer: 's avonds rustig dicht, overdag weer half open

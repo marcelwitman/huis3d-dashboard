@@ -7,6 +7,8 @@ import { feedFlightLog, FLOG, slantKm, planeName, flightLog, fcPts, extremes, mo
 import { IdleScreen, IDLE_STYLE } from './idle.js';
 import { loadSolarDays, loadPrices, todayBalance, daySaved, cloudFactor } from './solarstats.js';
 import { loadForecast, fcLabel } from './forecast.js';
+import { SPACE_STYLE } from './spacepage.js';
+import { kpForecast, kpNow, solarWind, auroraAt, moonIllum, cloudAt } from './space.js';
 import { makePage, PAGE_STYLE, ico, wx, windInfo, WX_NL as WXN, BFT, dirName, sunTimes } from './pages.js';
 
 const VERSION = '4.8.0';
@@ -41,6 +43,7 @@ const ICONS = {
   plane: 'M21 15.5l-8-5V4.5a1.5 1.5 0 0 0-3 0v6l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-4.5l8 2.5z',
   euro: 'M17 6.5A6.5 6.5 0 1 0 17 17.5 M4 10.5h9 M4 13.5h9',
   camera: 'M3 8h4l2-3h6l2 3h4v11H3z M12 10a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z',
+  rocket: 'M12 2c3 2.5 4.5 6 4.5 10.5L14 16h-4l-2.5-3.5C7.5 8 9 4.5 12 2z M12 7.5a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2z M9.5 13.5L6 15.5l1 4 3-2 M14.5 13.5l3.5 2-1 4-3-2 M10.5 19l1.5 3 1.5-3',
   wash: 'M5 3h14v18H5z M5 7h14 M8 5h.01 M12 10a4 4 0 1 0 0 8 4 4 0 0 0 0-8z',
 };
 
@@ -289,7 +292,7 @@ class Huis3dCard extends HTMLElement {
       <style>${STYLE}</style>
       <ha-card class="root" style="--h:${esc(h)}">
         <div class="bg"></div>
-        ${c.pages.length > 1 ? `<div class="rail glass"><button class="rlogo${c.pages[0]?.type === 'house' ? ' active' : ''}" data-p="${c.pages.findIndex((p) => p.type === 'house')}" title="Home">${svg('home')}</button>${c.pages.map((p, i) => p.type === 'house' ? '' : `<button class="rb${i === 0 ? ' active' : ''}" data-p="${i}" title="${esc(p.name || '')}">${p.icon && String(p.icon).startsWith('mdi:') ? `<ha-icon icon="${esc(p.icon)}"></ha-icon>` : svg(p.icon || ({ house: 'home', lights: 'bulb', flights: 'plane', energy: 'bolt', weather: 'cloud', sea: 'wave' })[p.type] || 'grid')}<span>${esc(p.name || p.type)}</span></button>`).join('')}</div>` : ''}
+        ${c.pages.length > 1 ? `<div class="rail glass"><button class="rlogo${c.pages[0]?.type === 'house' ? ' active' : ''}" data-p="${c.pages.findIndex((p) => p.type === 'house')}" title="Home">${svg('home')}</button>${c.pages.map((p, i) => p.type === 'house' ? '' : `<button class="rb${i === 0 ? ' active' : ''}" data-p="${i}" title="${esc(p.name || '')}">${p.icon && String(p.icon).startsWith('mdi:') ? `<ha-icon icon="${esc(p.icon)}"></ha-icon>` : svg(p.icon || ({ house: 'home', lights: 'bulb', flights: 'plane', energy: 'bolt', weather: 'cloud', sea: 'wave', space: 'rocket' })[p.type] || 'grid')}<span>${esc(p.name || p.type)}</span></button>`).join('')}</div>` : ''}
         <div class="main${c.pages.length > 1 ? ' hasrail' : ''}">
         <div class="page house on">
         <div class="stage"></div>
@@ -314,6 +317,8 @@ class Huis3dCard extends HTMLElement {
           <div class="sph"><span class="spr"></span><button class="spx" title="Sluiten">×</button></div>
           <div class="spd"><button data-d="0">Vandaag</button><button data-d="3-20">20 mrt</button><button data-d="6-21">21 jun</button><button data-d="9-22">22 sep</button><button data-d="12-21">21 dec</button></div>
           <div class="spt"><span class="sprise"></span><input type="range" min="0" max="1439" step="1" aria-label="Tijd van de dag"><span class="spset"></span></div>
+          <div class="spt sppan"><span class="spg1"></span><div class="spps" title="Wanneer de zon op de panelen schijnt (lichter = meer panelen in de zon)"></div><span class="spg2"></span></div>
+          <div class="sppt"></div>
           <div class="spb"><button class="spplay">▶ Dag afspelen</button><button class="spnow">Nu</button></div>
         </div>
         </div>
@@ -445,6 +450,7 @@ class Huis3dCard extends HTMLElement {
     if (this._scene && this._scene.night !== night) this._scene.setNight(night);
     this._scene?.setSunPosition(sp.az, sp.alt);
     this._scene?.setSky(sp, moonPos(t, lat, lon));
+    this._skyTint(sp.alt);
     const day = this._sunDay(), key = day + '|' + lat;
     if (this._pathKey !== key) {
       this._pathKey = key; const pts = [];
@@ -464,6 +470,19 @@ class Huis3dCard extends HTMLElement {
       : `<b>${tm}</b> · ${dt} · zon onder`;
     P.querySelector('.sprise').textContent = '↑ ' + hm(this._rs?.rise);
     P.querySelector('.spset').textContent = hm(this._rs?.set) + ' ↓';
+    // zon op de panelen: strook over de dag (zelfde breedte als de schuif) + nu
+    P.querySelector('.spg1').textContent = P.querySelector('.sprise').textContent; P.querySelector('.spg2').textContent = P.querySelector('.spset').textContent;
+    if (this._scene && this._pdayKey !== this._pathKey) {
+      this._pdayKey = this._pathKey; const { lat, lon } = this._sunLL(), day = this._sunDay(), seg = [];
+      for (let m = 0; m < 1440; m += 10) { const p = sunPos(new Date(day + (m + 5) * 6e4), lat, lon), f = this._scene.panelSun(p.az, p.alt); seg.push(f.length ? f.reduce((a, b) => a + b, 0) / f.length : 0); }
+      this._pday = seg;
+      const on = seg.map((v, i) => [i * 10, v]).filter(([, v]) => v > 0.5), sumH = seg.reduce((a, v) => a + v, 0) / 6;
+      this._pdayTxt = on.length ? `Zon op de panelen ${hm(on[0][0])}–${hm(on[on.length - 1][0] + 10)} · ~${nf(sumH, 1)} uur vol in de zon` : 'Vandaag geen directe zon op de panelen';
+      const st = seg.map((v, i) => `rgba(255,200,87,${(0.06 + 0.84 * v).toFixed(2)}) ${(i / 1.44).toFixed(2)}% ${((i + 1) / 1.44).toFixed(2)}%`).join(',');
+      P.querySelector('.spps').style.background = `linear-gradient(90deg,${st})`;
+    }
+    const pf = sp.alt > 0 && this._scene ? this._scene.panelSun(sp.az, sp.alt) : [], lit = pf.filter((v) => v > 0.5).length;
+    P.querySelector('.sppt').textContent = `${this._pdayTxt || ''}${pf.length ? ` · nu ${lit === pf.length ? 'alle ' + lit : lit + ' van ' + pf.length} panelen in de zon` : sp.alt > 0 ? '' : ' · zon onder'}`;
     const sl = P.querySelector('input'); if (this.shadowRoot.activeElement !== sl) sl.value = this._sunT ? this._sunT.min : t.getHours() * 60 + t.getMinutes();
     P.querySelector('.spnow').classList.toggle('on', !this._sunT);
     P.querySelectorAll('.spd button').forEach((b) => b.classList.toggle('on', b.dataset.d === (this._sunChip || '0')));
@@ -1132,6 +1151,34 @@ class Huis3dCard extends HTMLElement {
     const s = this._config?.slides[this._slide];
     if (s?.solar) { this._loadHistory(s.solar); this._loadSolarDays(); }
     this._loadFc();
+    this._auroraTick();
+  }
+  // Noorderlicht in het 3D-model: elke 10 minuten, alleen als het donker is. 'huis3d-aurora' in localStorage (0-100) = voorbeeld forceren.
+  async _auroraTick() {
+    if (!this._scene || this._config?.aurora === false) return;
+    let force = null; try { const v = localStorage.getItem('huis3d-aurora'); if (v != null && v !== '') force = +v; } catch (e) { /* geen opslag */ }
+    if (force != null && !isNaN(force)) { this._scene.setAurora(force / 100); return; }
+    const now = Date.now(), { lat, lon } = this._sunLL(), sp = sunPos(new Date(), lat, lon);
+    if (sp.alt > -3) { this._scene.setAurora(0); return; }
+    if (this._auT && now - this._auT < 10 * 60e3) return; this._auT = now;
+    try {
+      const [kp, kn, w] = await Promise.all([kpForecast(), kpNow(), solarWind()]);
+      const mp = moonPos(new Date(), lat, lon), clouds = (this._fc?.hourly || []).map((h) => [Date.parse(h.datetime), h.cloud_coverage]).filter((r) => r[1] != null);
+      const kpv = kn?.kp ?? (kp || []).filter((r) => r.t <= now).pop()?.kp;
+      const cc = clouds.length ? cloudAt(clouds, now) : this._st(this._wxCfg?.().weather || 'weather.thuis')?.attributes?.cloud_coverage;
+      const a = auroraAt({ kp: kpv, bz: w?.bz, speed: w?.speed, sunAlt: sp.alt, cloud: cc, moonIllum: moonIllum(mp.phase), moonAlt: mp.alt });
+      // pas tonen vanaf een redelijke kans, anders hangt er elke avond een groen waas
+      this._scene.setAurora(a.score < 20 ? 0 : Math.min(1, 0.25 + (a.score - 20) / 60));
+    } catch (e) { /* bron weg: niets tonen */ }
+  }
+  // achtergrond kleurt mee met de zon: goud uur, schemering (paars/roze), blauw uur, nacht
+  _skyTint(alt) {
+    const bg = this.shadowRoot.querySelector('.bg'); if (!bg) return;
+    const K = [[-90, ['#1c1f25', '#0f1114', '#050607']], [-12, ['#1c1f25', '#0f1114', '#050607']], [-8, ['#1a2240', '#0f1320', '#05060b']], [-3, ['#33264a', '#181427', '#07070d']], [1, ['#47302e', '#1c1616', '#09080a']], [8, ['#3a302a', '#191614', '#09090a']], [16, ['#262a31', '#15171b', '#08090b']], [90, ['#262a31', '#15171b', '#08090b']]];
+    const i = Math.max(0, K.findIndex((k) => k[0] > alt) - 1), [a0, c0] = K[i], [a1, c1] = K[Math.min(K.length - 1, i + 1)], f = a1 === a0 ? 0 : Math.min(1, Math.max(0, (alt - a0) / (a1 - a0)));
+    const mix = (x, y) => { const p = (h) => [1, 3, 5].map((j) => parseInt(h.slice(j, j + 2), 16)); const A = p(x), B = p(y); return `rgb(${A.map((v, j) => Math.round(v + (B[j] - v) * f)).join(',')})`; };
+    const key = Math.round(alt * 2); if (key === this._tintKey) return; this._tintKey = key;
+    bg.style.background = `radial-gradient(120% 90% at 50% 30%, ${mix(c0[0], c1[0])} 0%, ${mix(c0[1], c1[1])} 48%, ${mix(c0[2], c1[2])} 100%)`;
   }
 
   // zonverwachting: elke 15 min opnieuw (Forecast.Solar zelf ververst ongeveer elk uur)
@@ -1299,6 +1346,8 @@ nav button.active { color:#fff; background: rgba(255,255,255,.12); box-shadow: 0
 .spd button:hover, .spb button:hover { background:rgba(255,255,255,.13); }
 .spd button.on, .spb button.on { background:rgba(255,200,87,.22); border-color:rgba(255,200,87,.6); color:#fff; }
 .spt { display:flex; align-items:center; gap:10px; font-size:12px; font-variant-numeric:tabular-nums; opacity:.92; } .spt input { flex:1; accent-color:#ffc857; height:22px; }
+.sppan { margin-top:-8px; } .sppan .spg1, .sppan .spg2 { visibility:hidden; } .spps { flex:1; height:6px; border-radius:3px; margin:0 6px; background:rgba(255,255,255,.06); }
+.sppt { font-size:11.5px; opacity:.7; text-align:center; margin-top:-4px; }
 .wxdemo { position:absolute; top:10px; left:50%; transform:translateX(-50%); font-size:11px; padding:2px 9px; border-radius:20px; background: rgba(255,200,87,.18); color:#ffd88a; opacity:0; transition: opacity .3s; pointer-events:none; } .wxdemo.on { opacity:1; } .wsi { cursor:pointer; }
 .card.wsum { position:relative; flex-direction:column; align-items:stretch; justify-content:space-between; gap:12px; padding:14px 16px; box-sizing:border-box; }
 .wsh { display:flex; justify-content:space-between; font-size:12.5px; opacity:.6; } .wsgo { font-size:14px; line-height:1; }
@@ -1437,7 +1486,7 @@ nav.io.off { display:none; }
   .labels { height:52vh; top:68px; inset:68px 0 auto 0; }
   .inside .col.left, .inside .col.right { visibility:visible; }
 }
-` + PAGE_STYLE + IDLE_STYLE;
+` + PAGE_STYLE + SPACE_STYLE + IDLE_STYLE;
 
 if (!customElements.get('huis3d-card')) {
   customElements.define('huis3d-card', Huis3dCard);

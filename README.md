@@ -26,3 +26,10 @@ page_overrides:
 ## Water
 - `type: water`: warm water geschat uit het gasverbruik (de ketel stookt alleen tapwater). Liters = m³ gas × 9,77 kWh × rendement ÷ (0,001163 × (gebruikstemp − leidingtemp)).
 - `gas_stats` geeft de dagen terug (ook van voor de literteller), `today` is de template-sensor van vandaag; `cold_temp`, `use_temp` en `efficiency` zijn input_numbers die je op het tabblad met −/+ aanpast. `persons` en `shower_lpm` voor per persoon en douchetijd.
+
+## Ruimte
+- `type: space`: noorderlichtkans voor Egmond (Kp, OVATION, zonnewind/Bz en bewolking uit de weerverwachting), hemelkaart met Starlinks/ISS, lanceringen (The Space Devs), zichtbare overkomsten (ISS, Tiangong, verse Starlink-treinen), maan, meteorenzwermen en zonnevlammen.
+- Alles wordt in de browser opgehaald en per apparaat bewaard (localStorage). CelesTrak levert een set hooguit eens per 2 uur per adres; een tweede apparaat thuis kan dus even op de baangegevens wachten.
+- Noorderlicht in het 3D-model: verschijnt 's nachts vanaf ongeveer 20% kans. Voorbeeld forceren: `localStorage.setItem('huis3d-aurora', 80)` (weghalen met `removeItem`). Uitzetten met `aurora: false`.
+- Zonnetijdschuif: strook onder de schuif laat zien wanneer de zon op de panelen schijnt (schaduw van dakkapel, schoorsteen, buurhuis en bomen meegerekend).
+- Zee: blok Golven (golfhoogte, periode, deining) uit Open-Meteo Marine; `waves: false` om uit te zetten, `wave_latitude`/`wave_longitude` voor een ander punt.

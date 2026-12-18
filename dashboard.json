@@ -410,6 +410,12 @@
       "icon": "plane",
       "entity": "sensor.flightradar24_current_in_area",
       "audible_km": 5
+    },
+    {
+      "type": "space",
+      "name": "Ruimte",
+      "icon": "rocket",
+      "weather": "weather.thuis"
     }
   ],
   "rooms": {

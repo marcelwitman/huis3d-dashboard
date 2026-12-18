@@ -1,6 +1,7 @@
 // Extra dashboards naast het 3D-huis: Energie, Weer en Zee, in dezelfde glazen stijl.
 import { sunPos, daySeries, energy } from './solar.js';
 import { airlineColor } from './plane.js';
+import { marine } from './space.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const nf = (v, d) => Number(v).toLocaleString('nl-NL', { maximumFractionDigits: d, minimumFractionDigits: d });
@@ -167,7 +168,7 @@ export function sunTimes(day, lat, lon) {
 }
 
 // ---------- basis voor een pagina ----------
-class Page {
+export class Page {
   constructor(card, cfg, el) { this.card = card; this.cfg = cfg; this.el = el; this.cache = {}; }
   get hass() { return this.card._hass; }
   st(id) { return this.card._st(id); }
@@ -984,7 +985,8 @@ class SeaPage extends Page {
       <div class="grid g4">
         ${this.panel('s3 stide', `${ico('wave')} Eb en vloed`, '<div class="tsum"></div><div class="ch" data-ch="tide"></div><div class="lg"><i style="background:#4fa3ff"></i>Verwacht, incl. wind <i style="background:#b0b8c4"></i>Astronomisch getij <i style="background:#e53935"></i>Nu</div>')}
         ${this.panel('s1 swind', 'Wind op het strand', '<div class="compass vert"></div>')}
-        ${c.sightings ? this.panel('s4 smam', `${ico('fin')} Gespot voor de kust`, '<div class="mam"></div>', '<span class="matt">bron: waarneming.nl</span>') : ''}
+        ${c.waves !== false ? this.panel(`${c.sightings ? 's2' : 's4'} swav`, `${ico('wave')} Golven`, '<div class="wvs"></div><div class="ch" data-ch="wave"></div><div class="lg"><i style="background:#4fa3ff"></i>Golfhoogte <i style="background:#9fe0ff"></i>Deining (lange golven)</div>', '<span class="matt">verwachting: Open-Meteo</span>') : ''}
+        ${c.sightings ? this.panel(`${c.waves !== false ? 's2' : 's4'} smam`, `${ico('fin')} Gespot voor de kust`, '<div class="mam"></div>', '<span class="matt">bron: waarneming.nl</span>') : ''}
         ${groups.map((G) => `<div class="gh s4">${esc(G.name)}</div>` + G.items.map((i) => this.panel('s2 cam', `${ico('camera')} ${esc(cams[i].name || 'Webcam')}`, `<div class="cbox" data-i="${i}"></div>`, `<button class="fs" data-i="${i}" title="Groot bekijken"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>`)).join('')).join('') || this.panel('s4', 'Webcams', '<div class="empty">Nog geen webcams ingesteld. Zet ze onder <code>webcams</code> in de configuratie.</div>')}
       </div>`;
     this.el.querySelectorAll('.cbox').forEach((b) => {
@@ -1015,6 +1017,23 @@ class SeaPage extends Page {
   async load() {
     if (this.cfg.tide_now) this.past = await this.history(this.cfg.tide_now, +this.now() - 7 * 3600e3);
     this._lt = Date.now(); this.draw();
+    if (this.cfg.waves !== false) { try { this.wav = await marine(this.cfg.wave_latitude ?? 52.62, this.cfg.wave_longitude ?? 4.55); } catch (e) { this.wav = null; } this.drawWaves(); }
+  }
+  // golven voor de kust (modelverwachting), met deining apart: lange golven = surfweer
+  drawWaves() {
+    const box = this.el.querySelector('.wvs'), ch = this.el.querySelector('[data-ch="wave"]'); if (!box || !ch) return;
+    const W = this.wav, now = +this.now();
+    if (!W?.length) { box.innerHTML = '<div class="empty">Golfverwachting nog niet binnen.</div>'; ch.innerHTML = ''; return; }
+    const cur = W.reduce((a, r) => (Math.abs(r.t - now) < Math.abs(a.t - now) ? r : a)), next = W.filter((r) => r.t > now && r.t <= now + 24 * 3600e3);
+    const mx = next.reduce((a, r) => (r.h > (a?.h ?? -1) ? r : a), null);
+    const feel = cur.h < 0.3 ? 'vlak' : cur.h < 0.8 ? 'kleine golfjes' : cur.h < 1.5 ? 'flinke golven' : cur.h < 2.5 ? 'woelig' : 'ruw, hoge golven';
+    box.innerHTML = `<div class="chips"><div><span>Nu</span><b>${nf(cur.h, 1)} <small>m · ${esc(feel)}</small></b></div><div><span>Periode</span><b>${cur.p != null ? nf(cur.p, 0) : '—'} <small>s</small></b></div><div><span>Uit het</span><b>${cur.d != null ? dirName(cur.d) : '—'}</b></div>${cur.sh != null ? `<div><span>Deining</span><b>${nf(cur.sh, 1)} <small>m${cur.sp ? ' · ' + nf(cur.sp, 0) + ' s' : ''}</small></b></div>` : ''}${mx ? `<div><span>Hoogst komende 24 u</span><b>${nf(mx.h, 1)} <small>m · ${new Date(mx.t).getHours()}:00</small></b></div>` : ''}</div>`;
+    const h0 = new Date(now); h0.setMinutes(0, 0, 0); const x0 = +h0 - 12 * 3600e3, x1 = +h0 + 48 * 3600e3, xt = [];
+    for (let t = x0; t <= x1; t += 3600e3) { const d = new Date(t); if (d.getHours() % 12 === 0) xt.push([t, d.getHours() === 0 ? d.toLocaleDateString('nl-NL', { weekday: 'short' }) : '12:00']); }
+    ch.innerHTML = timeChart(this.w('[data-ch="wave"]'), 170, { x0, x1, now, xticks: xt, fmt: (v) => nf(v, 1) + ' m', series: [
+      { pts: W.map((r) => [r.t, r.h]), color: '#4fa3ff', fill: 0.35 },
+      { pts: W.filter((r) => r.sh != null).map((r) => [r.t, r.sh]), color: '#9fe0ff', dash: true, width: 1.5 },
+    ] });
   }
   update() {
     if (this._lt && Date.now() - this._lt > 5 * 60e3) { this._lt = Date.now(); this.load(); }
@@ -1063,6 +1082,7 @@ class SeaPage extends Page {
   }
   draw() {
     this.summary();
+    if (this.wav) this.drawWaves();
     const box = this.el.querySelector('[data-ch="tide"]'); if (!box) return;
     const T = this._tide();
     if (!T.fc.length && !(this.past || []).length) { box.innerHTML = '<div class="empty">Geen getijverwachting gevonden. Controleer <code>tide_forecast</code> in de configuratie.</div>'; return; }
@@ -1755,6 +1775,7 @@ const TYPES = { water: WaterPage, alarm: AlarmPage, flights: FlightsPage, lights
 // Voor het weerblok op het hoofddashboard
 export function windInfo(card, cfg) { return Page.prototype._wind.call({ cfg, st: (id) => card._st(id) }); }
 export { WX_NL, BFT, dirName, sunTimes as sunTimesFn };
+export function registerPage(type, cls) { TYPES[type] = cls; }
 export function makePage(card, cfg, el) { const T = TYPES[cfg.type]; return T ? new T(card, cfg, el) : null; }
 
 export const PAGE_STYLE = `
