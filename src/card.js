@@ -305,7 +305,7 @@ class Huis3dCard extends HTMLElement {
             </div>
             <div class="navs"><nav>${c.slides.map((s, i) => `<button data-i="${i}">${s.icon && !String(s.icon).startsWith('mdi:') ? svg(s.icon) : (s.icon ? `<ha-icon icon="${esc(s.icon)}"></ha-icon>` : '')}<span>${esc(s.name || 'Slide ' + (i + 1))}</span></button>`).join('')}</nav>
             <nav class="io"><button data-io="0" class="active">${svg('home')}<span>Buiten</span></button><button data-io="1">${svg('door')}<span>Binnen</span></button></nav>
-            <div class="pres"><span class="pav"></span><button class="rotb" title="Huis laten draaien of stilzetten"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="12" rx="9.5" ry="4" opacity=".45"/><path d="M12 4.5l5 2.7v5.6l-5 2.7-5-2.7V7.2z"/><path d="M7 7.2l5 2.7 5-2.7 M12 9.9v5.6"/></svg></button><button class="sunb" title="Zonnestand en schaduw door de dag"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg></button></div></div>
+            <div class="pres"><span class="pav"></span></div></div>
             <div class="clock"><div class="time"></div><div class="date"></div></div>
           </header>
           <aside class="col left"></aside>
@@ -329,7 +329,7 @@ class Huis3dCard extends HTMLElement {
     root.querySelectorAll('nav button[data-i]').forEach((b) => b.addEventListener('click', () => this._go(+b.dataset.i)));
     root.querySelectorAll('nav.io button').forEach((b) => b.addEventListener('click', () => this._setInside(b.dataset.io === '1')));
     root.querySelectorAll('.rail .rb, .rail .rlogo').forEach((b) => b.addEventListener('click', () => this._goPage(+b.dataset.p)));
-    root.querySelector('.rotb').addEventListener('click', () => this._setRotate(!this._rotate));
+    root.querySelector('.rotb')?.addEventListener('click', () => this._setRotate(!this._rotate));
     this._bindSun();
     this._buildLabels();
     // swipe tussen slides op de kaartjes-laag
@@ -506,7 +506,7 @@ class Huis3dCard extends HTMLElement {
   }
   _bindSun() {
     const R = this.shadowRoot, P = R.querySelector('.sunpanel'); if (!P) return;
-    R.querySelector('.sunb').addEventListener('click', () => this._toggleSun(P.hidden));
+    R.querySelector('.sunb')?.addEventListener('click', () => this._toggleSun(P.hidden));
     P.querySelector('.spx').addEventListener('click', () => this._toggleSun(false));
     const sl = P.querySelector('input');
     sl.addEventListener('input', () => { this._stopPlay(); this._sunT = { day: this._sunDay(), min: +sl.value }; this._applySun(); });
