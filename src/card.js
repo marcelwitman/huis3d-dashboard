@@ -939,9 +939,9 @@ class Huis3dCard extends HTMLElement {
     // nacht/dag
     this._applySun();
     if (this._scene && c.weather_fx !== false) {
-      const wst = this._st(this._wxCfg().weather), sea = this._config.pages.find((p) => p.type === 'sea') || {}, kmh = Number(this._st(sea.wind_kmh)?.state);
+      const wst = this._st(this._wxCfg().weather), sea = this._config.pages.find((p) => p.type === 'sea') || {}, kmh = Number(this._st(sea.wind_kmh)?.state), gk = Number(this._st(sea.wind_gust)?.state);
       const demo = this._wxDemo && this._wxDemo.until > Date.now() ? this._wxDemo.state : c.weather_demo;
-      const w = demo ? wxFromHA({ state: demo, attributes: { wind_speed: ['windy', 'pouring', 'lightning-rainy'].includes(demo) ? 75 : 10, wind_bearing: 250 } }) : wxFromHA(wst, { windKmh: isNaN(kmh) ? undefined : kmh });
+      const w = demo ? wxFromHA({ state: demo, attributes: { wind_speed: ['windy', 'pouring', 'lightning-rainy'].includes(demo) ? 75 : 10, wind_bearing: 250 } }) : wxFromHA(wst, { windKmh: isNaN(kmh) ? undefined : kmh, gustKmh: isNaN(gk) ? undefined : gk });
       const key = JSON.stringify(w); if (key !== this._scene._wxKey) { this._scene._wxKey = key; this._scene.setWeather(w); }
     }
     this._updFlows();

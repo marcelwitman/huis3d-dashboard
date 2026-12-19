@@ -33,3 +33,8 @@ page_overrides:
 - Noorderlicht in het 3D-model: verschijnt 's nachts vanaf ongeveer 20% kans. Voorbeeld forceren: `localStorage.setItem('huis3d-aurora', 80)` (weghalen met `removeItem`). Uitzetten met `aurora: false`.
 - Zonnetijdschuif: strook onder de schuif laat zien wanneer de zon op de panelen schijnt (schaduw van dakkapel, schoorsteen, buurhuis en bomen meegerekend). Het buurhuis aan de panelenkant (gespiegeld, direct tegen het onze) staat onzichtbaar in het model en werpt alleen schaduw op de panelen, het dak en de grond.
 - Zee: blok Golven (golfhoogte, periode, deining) uit Open-Meteo Marine; `waves: false` om uit te zetten, `wave_latitude`/`wave_longitude` voor een ander punt.
+
+## Wind en zonnepanelen in het 3D-model
+- Struiken en het bamboebosje buigen mee met de echte wind: snelheid en vlagen uit `wind_kmh` / `wind_gust` van het Zee-tabblad (anders `wind_speed` / `wind_gust_speed` van de weer-entity), richting uit `wind_bearing`.
+- Windzak op het dak van het schuurtje: wijst benedenwinds, hangt slap bij windstil en staat recht uit vanaf ~28 km/u.
+- Zonnepanelen lichten per paneel op naar de opbrengst (een paneel in de schaduw blijft donker); bij een goede opbrengst en volle zon trekt er een glinstering over de rij.

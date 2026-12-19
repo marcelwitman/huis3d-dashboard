@@ -69,7 +69,8 @@ export class HouseScene {
 
     this._buildWorld();
     this._buildSky();
-    try { this.fx = new WeatherFX(this.scene, this.world, BOUNDS, this.house.trees); } catch (e) { this.fx = null; }
+    try { this.fx = new WeatherFX(this.scene, this.world, BOUNDS, this.house.trees, { sway: this.house.sway, windsock: this.house.windsock }); } catch (e) { this.fx = null; }
+    (this.house.panels || []).forEach((m) => m.material.emissive.set(0x2c5cb0)); // blauwe gloed bij opwek
     try { this.aurora = new Aurora3D(this.scene, new THREE.Vector3(...CENTER), this.camera); } catch (e) { this.aurora = null; }
     this.wx = { clouds: 0, rain: 0, fog: 0 };
     try { this.smoke = this.house.chimneyTop ? new Smoke(this.world, this.house.chimneyTop) : null; } catch (e) { this.smoke = null; }
@@ -231,6 +232,8 @@ export class HouseScene {
   setSunPosition(az, alt) {
     if (az == null || alt == null) return;
     this._az = az; this._alt = alt;
+    // welk deel van elk paneel in de zon ligt: alleen opnieuw rekenen als de zon een stukje verder is
+    if (!this._plKey || Math.abs(az - this._plKey[0]) > 0.8 || Math.abs(alt - this._plKey[1]) > 0.5) { this._plKey = [az, alt]; try { this._panelLit = this.panelSun(az, alt); } catch (e) { this._panelLit = null; } }
     if (!this.night) {
       this.sun.position.copy(this.sun.target.position).addScaledVector(sunDir(az, Math.max(alt, 0.7)), 45);
       this._applyWx();
@@ -357,6 +360,21 @@ export class HouseScene {
   }
 
   setSolar(level) { this.solarLevel = Math.max(0, Math.min(1, level || 0)); }
+  // Panelen lichten op naar de opbrengst (alleen het deel dat in de zon ligt); vol in de zon trekt er een glinstering overheen.
+  _tickPanels(t, pulse) {
+    const P = this.house?.panels || [], lvl = this.night ? 0 : this.solarLevel; let any = false;
+    P.forEach((m, i) => {
+      const lit = this._panelLit?.[i] ?? 1, e = lvl * (0.2 + 0.8 * lit);
+      m.material.emissiveIntensity = this.view === 'solar' ? Math.max(e, lvl * 0.5) * 0.7 * pulse : e * 0.5;
+      const g = m.userData.glint; if (!g) return;
+      const want = lvl > 0.25 && lit > 0.75 ? Math.min(1, (lvl - 0.25) / 0.5) * lit : 0;
+      g.userData.k = (g.userData.k || 0) + (want - (g.userData.k || 0)) * 0.08;
+      const k = g.userData.k; g.visible = k > 0.01; if (!g.visible) return; any = true;
+      g.material.opacity = 0.3 * k;
+      g.material.map.offset.x = ((t / 9000) + i * 0.09) % 1; // band trekt over de rij panelen, daarna even niets
+    });
+    this._glintOn = any;
+  }
 
   // Buurhuis: onzichtbaar, werpt alleen schaduw. 'hidden' zet ook de schaduw uit.
   setNeighbour(mode = 'shadow') { this._nbMode = mode; this._applyNeighbour(); }
@@ -403,7 +421,8 @@ export class HouseScene {
       if (!this._running) return; this._raf = requestAnimationFrame(loop);
       // beeldsnelheid begrenzen: 60 bij slepen/draaien met de hand, 30 bij beweging, 12 als alles rustig is
       const user = this._userTs && t - this._userTs < 1500, busy = this._anim || this.controls.autoRotate || this.fx?.rain?.visible || this.fire;
-      const fps = user ? 60 : busy ? 30 : 12;
+      const calm = !this._glintOn && (this.fx?.cur.kmh || 0) < 5; // wind (bomen, windzak) en glinsterende panelen: vloeiend genoeg op 20
+      const fps = user ? 60 : busy ? 30 : calm ? 12 : 20;
       if (this._lf && t - this._lf < 1000 / fps - 2) return;
       this._lf = t; this._tick(t);
     };
@@ -419,7 +438,7 @@ export class HouseScene {
     }
     if (this._autoRotate && !this.controls.autoRotate && this._userTs && t - this._userTs > 15000) this.controls.autoRotate = true;
     const pulse = 0.75 + 0.25 * Math.sin(t / 600);
-    this.house.mat.panel.emissiveIntensity = this.solarLevel * (this.view === 'solar' ? 0.9 * pulse : 0.25);
+    this._tickPanels(t, pulse);
     const dt = this._lt ? Math.min(0.1, (t - this._lt) / 1000) : 0; this._lt = t;
     for (const f of Object.values(this.flows || {})) if (f.g.visible) f.tex.offset.x -= f.speed * dt;
     this.fx?.tick(t, dt, this.night);

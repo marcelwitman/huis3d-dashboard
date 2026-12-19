@@ -228,7 +228,7 @@ export function grassTufts(area, count, seed, parent, opt = {}) {
 // een verdieping hoger dan de tegels, achter een houten beschoeiing met de oude poort erin. Op de strook: ruig gras,
 // kale struiken en jonge boompjes, hopen dood snoeihout en bramen, klimop rechts, bamboe links en een schapenhek achteraan.
 export const DUNE_H = 1.75;
-export function wildStrip(parent, trees) {
+export function wildStrip(parent, trees, sway = []) {
   // ondergrond: ruig, half verdord gras met kale plekken en strooisel
   const N = 512, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'), r = rnd(13);
   g.fillStyle = '#5c6e3c'; g.fillRect(0, 0, N, N);
@@ -294,8 +294,11 @@ export function wildStrip(parent, trees) {
       for (let j = 0; j < 14; j++) { const f = 0.45 + rb() * 0.55, lf = new THREE.PlaneGeometry(0.035, 0.2); lf.deleteAttribute('uv'); lf.translate(0, -0.1, 0);
         lf.rotateZ(1.0 + rb() * 0.9); lf.rotateY(rb() * 6.28); const lx = ox + Math.sin(tz) * -h * f, lz = oz + Math.sin(tx) * h * f; lf.translate(lx, by + h * f * Math.cos(tz), lz); leaves.push(lf); }
     }
-    const sm = new THREE.Mesh(mergeGeometries(stems), new THREE.MeshStandardMaterial({ color: 0x8a9a52, roughness: 0.8 })); sm.castShadow = true; parent.add(sm);
-    const lm = new THREE.Mesh(mergeGeometries(leaves), new THREE.MeshStandardMaterial({ color: 0x6f8a3c, roughness: 0.8, side: THREE.DoubleSide })); lm.castShadow = true; parent.add(lm); }
+    // draaipunt aan de voet van het bosje, zodat het als geheel in de wind kan buigen
+    const piv = new THREE.Group(); piv.position.set(bx, by, bz); parent.add(piv);
+    const sm = new THREE.Mesh(mergeGeometries(stems), new THREE.MeshStandardMaterial({ color: 0x8a9a52, roughness: 0.8 })); sm.castShadow = true; sm.position.set(-bx, -by, -bz); piv.add(sm);
+    const lm = new THREE.Mesh(mergeGeometries(leaves), new THREE.MeshStandardMaterial({ color: 0x6f8a3c, roughness: 0.8, side: THREE.DoubleSide })); lm.castShadow = true; lm.position.set(-bx, -by, -bz); piv.add(lm);
+    sway.push({ obj: piv, k: 1.7 }); }
 
   // schapenhek (kastanjehouten paaltjes met draad) achteraan langs de strook
   { const pal = [], rp = rnd(91);

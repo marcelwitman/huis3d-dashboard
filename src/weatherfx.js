@@ -45,11 +45,15 @@ const ribbonMat = (color, extra = {}) => new THREE.MeshBasicMaterial({ color, tr
 
 export class WeatherFX {
   // world = de geschaalde groep van de maquette, B = BOUNDS (in maquette-eenheden)
-  constructor(scene, world, B, trees) {
+  // trees = [{crown}], extra = { sway: [{obj, k}], windsock }
+  constructor(scene, world, B, trees, extra = {}) {
     this.scene = scene; this.world = world; this.B = B; this.trees = trees || [];
-    this.s = { rain: 0, snow: 0, hail: 0, fog: 0, wind: 0, windDir: 250, clouds: 0, lightning: 0 };
-    this.cur = { rain: 0, snow: 0, hail: 0, fog: 0, wind: 0, clouds: 0 };
-    this.trees.forEach((t) => { t.bx = t.crown.position.x; t.bz = t.crown.position.z; t.ph = Math.random() * 6; });
+    this.s = { rain: 0, snow: 0, hail: 0, fog: 0, wind: 0, windDir: 250, clouds: 0, lightning: 0, kmh: 0, gust: 0 };
+    this.cur = { rain: 0, snow: 0, hail: 0, fog: 0, wind: 0, clouds: 0, kmh: 0, gust: 0 };
+    // alles wat in de wind beweegt: kruinen van de struiken (draaipunt = bovenkant stam) en het bamboebosje
+    this.sway = [...this.trees.map((t) => ({ obj: t.crown, k: 1 })), ...(extra.sway || [])];
+    this.sway.forEach((o) => { o.ph = Math.random() * 6; });
+    this.sock = extra.windsock || null; this._dirKey = null;
     const pad = 1.2; this.box = { x0: B.x0 - pad, x1: B.x1 + pad, z0: B.z0 - pad, z1: B.z1 + pad, y0: -0.1, y1: 9.2 };
 
     // regen / sneeuw: korte lijntjes
@@ -108,6 +112,29 @@ export class WeatherFX {
     d[i * 3] = rnd(b.x0, b.x1); d[i * 3 + 1] = anyY ? rnd(b.y0, b.y1) : b.y1 + rnd(0, 0.6); d[i * 3 + 2] = rnd(b.z0, b.z1);
     this.speed[i] = rnd(0.85, 1.15);
   }
+  // benedenwindse richting (wereldgroep) omzetten naar de lokale ruimte van een object
+  _localDir(obj, wx, wz) {
+    const v = new THREE.Vector3(wx, 0, wz).transformDirection(this.world.matrixWorld);
+    const inv = new THREE.Matrix4().copy(obj.parent.matrixWorld).invert();
+    v.transformDirection(inv); v.y = 0; if (v.lengthSq() < 1e-6) v.set(0, 0, 1); return v.normalize();
+  }
+  _wind(t, dt, wx, wz, gust) {
+    const c = this.cur, kmh = Math.max(0, c.kmh || 0), gf = Math.max(0, Math.min(1.5, ((c.gust || kmh) - kmh) / Math.max(kmh, 8)));
+    const key = Math.round(this.s.windDir || 0);
+    if (key !== this._dirKey) {
+      this._dirKey = key; this.world.updateMatrixWorld(true);
+      for (const o of this.sway) { const d = this._localDir(o.obj, wx, wz); o.axis = new THREE.Vector3(d.z, 0, -d.x).normalize(); }
+      if (this.sock) this.sock.dir = this._localDir(this.sock.root, wx, wz);
+    }
+    const w = Math.min(1, kmh / 55), lean = 0.015 + 0.16 * w, amp = 0.006 + 0.07 * w * (0.6 + 0.4 * gf), per = 950 - 450 * w;
+    for (const o of this.sway) {
+      if (!o.axis) continue;
+      const puff = gf * w * 0.07 * Math.pow(Math.max(0, Math.sin(t / 2300 + o.ph * 0.4)), 3);
+      const a = o.k * (lean + puff + amp * gust * Math.sin(t / per + o.ph) + amp * 0.35 * Math.sin(t / (per * 0.37) + o.ph * 2));
+      o.obj.quaternion.setFromAxisAngle(o.axis, Math.max(-0.35, Math.min(0.35, a)));
+    }
+    if (this.sock?.dir) this.sock.tick(t, dt, this.sock.dir, kmh, gf);
+  }
   set(s) { Object.assign(this.s, s); }
   get active() { const c = this.cur; return c.rain + c.snow + c.fog + c.wind + c.clouds > 0.01; }
   // dt in seconden, night = boolean
@@ -161,12 +188,8 @@ export class WeatherFX {
       }
       this.strR.update(this.strPos);
     }
-    // bomen zwiepen mee
-    const amp = 0.04 + 0.32 * c.wind;
-    for (const tr of this.trees) {
-      const sw = Math.sin(t / (520 - 200 * c.wind) + tr.ph) * amp * gust;
-      tr.crown.position.x = tr.bx + wx * (amp * 0.6 + sw); tr.crown.position.z = tr.bz + wz * (amp * 0.6 + sw);
-    }
+    // bomen en struiken buigen mee met de echte wind (km/u) en vlagen; windzak op het schuurtje
+    this._wind(t, dt, wx, wz, gust);
 
     // mist + wolken
     for (const m of this.puffs) {
@@ -190,7 +213,10 @@ export function wxFromHA(st, opts = {}) {
   const s = st.state, a = st.attributes || {};
   let kmh = Number(opts.windKmh ?? a.wind_speed);
   if (!opts.windKmh && /m\/s/.test(a.wind_speed_unit || '')) kmh *= 3.6;
-  const r = { rain: 0, snow: 0, hail: 0, fog: 0, wind: 0, clouds: 0, lightning: 0, windDir: Number(a.wind_bearing) || 250, sunny: false };
+  let gust = Number(opts.gustKmh ?? a.wind_gust_speed);
+  if (opts.gustKmh == null && /m\/s/.test(a.wind_speed_unit || '')) gust *= 3.6;
+  const r = { rain: 0, snow: 0, hail: 0, fog: 0, wind: 0, clouds: 0, lightning: 0, windDir: Number(a.wind_bearing) || 250, sunny: false,
+    kmh: isNaN(kmh) ? 0 : Math.round(kmh), gust: isNaN(gust) ? (isNaN(kmh) ? 0 : Math.round(kmh)) : Math.round(gust) };
   if (['rainy', 'lightning-rainy'].includes(s)) r.rain = 0.55;
   if (s === 'pouring') r.rain = 1;
   if (s === 'snowy') r.snow = 0.8;

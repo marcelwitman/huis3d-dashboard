@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { buildInterior } from './interior.js';
 import { pavedArea, gardenWall, plankGate, wildStrip } from './garden.js';
+import { buildWindsock } from './windsock.js';
 
 const M = (c, o = {}) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.85 }, o));
 
@@ -78,6 +79,21 @@ export const ROOMS = {
   slaapkamer: { f: 1, x: 2.39, z: 0, w: 3.45, d: 3.12 },
 };
 
+// zachte lichtband die over een paneel trekt (additief; per paneel een eigen texture-offset)
+let _glintTex = null;
+function glintMat() {
+  if (!_glintTex) {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 64; const g = c.getContext('2d');
+    const gr = g.createLinearGradient(0, 0, 512, 0);
+    gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.40, 'rgba(255,255,255,0)'); gr.addColorStop(0.47, 'rgba(255,246,222,.55)');
+    gr.addColorStop(0.5, 'rgba(255,255,255,1)'); gr.addColorStop(0.53, 'rgba(255,246,222,.55)'); gr.addColorStop(0.60, 'rgba(255,255,255,0)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 512, 64);
+    _glintTex = new THREE.CanvasTexture(c); _glintTex.colorSpace = THREE.SRGBColorSpace; _glintTex.wrapS = THREE.RepeatWrapping;
+  }
+  const t = _glintTex.clone(); t.needsUpdate = true; t.wrapS = THREE.RepeatWrapping; t.repeat.set(0.5, 1);
+  return new THREE.MeshBasicMaterial({ map: t, color: 0xfff3d6, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false });
+}
+
 export function buildHouse() {
   const root = new THREE.Group();
   // Zelfde plaatsing als het eigen model: straat op het noorden (-z), tuin op het zuiden (+z), gespiegeld in x.
@@ -89,7 +105,7 @@ export function buildHouse() {
     tilesG: M(0x45484c, { roughness: 0.95 }), wood: M(0x7a5638), slab: M(0x3a3530), tile: M(0xffffff, { roughness: 0.9 }),
     panel: new THREE.MeshStandardMaterial({ color: 0x07080a, roughness: 0.22, metalness: 0.45, emissive: 0x1c2a40, emissiveIntensity: 0 }),
   };
-  const out = { root, H, rooms: {}, wins: {}, panels: [], mat, neighbour: null, lamps: {}, trees: [] };
+  const out = { root, H, rooms: {}, wins: {}, panels: [], mat, neighbour: null, lamps: {}, trees: [], sway: [] };
 
   // ---- straat, stoep en tuin (zoals in het eigen model) ----
   const S = new THREE.Group(); H.add(S);
@@ -113,7 +129,7 @@ export function buildHouse() {
     for (const z of [-0.1, 0]) { box(0.05, 0.2, 0.02, -0.22, 1.05, z, kl, S, false); box(0.03, 0.03, 0.14, -0.22, 1.1, z + (z < 0 ? -0.06 : 0.06), kl, S, false); box(0.14, 0.03, 0.03, -0.28, 1.1, z + (z < 0 ? -0.12 : 0.12), kl, S, false); } } // groene poortdeur voor
   plankGate(0, 9.63, 2.6, 1.9, S); // groene houten poort achter
   // verwilderde groenstrook achter de tuin (deels van ons)
-  wildStrip(S, out.trees);
+  wildStrip(S, out.trees, out.sway);
   // picknickbank bij het huis
   // verweerde houten picknicktafel met de kop tegen de achtergevel, onder het grote raam (zoals op de foto)
   { const pw = M(0x8a8174, { roughness: 1 }), pd = M(0x6f675c, { roughness: 1 }), TX = 1.9, TZ = 5.35;
@@ -235,6 +251,7 @@ export function buildHouse() {
     // grijze vergaarbak + regenpijp naast het raam (kant van het terras)
     const pvc = M(0xa9adb0, { roughness: 0.5 }); box(0.14, 0.14, 0.2, x0 - 0.08, 2.18, 7.7, pvc, G);
     const rp = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.1, 10), pvc); rp.position.set(x0 - 0.08, 1.05, 7.7); rp.castShadow = true; G.add(rp);
+    out.windsock = buildWindsock(G, x0 + 0.18, SH + 0.19, z0 + 0.2); // windzak op de hoek van het dak (terras/zijpad)
     out.shed = s1; }
 
   // zadeldak met puntgevels voor en achter
@@ -321,7 +338,10 @@ export function buildHouse() {
   for (let i = 0; i < 4; i++) {
     const z = (i - 1.5) * 1.15;
     box(1.72, 0.05, 1.11, -1.55, 0.11, z, pFrame, rs);
-    out.panels.push(box(1.66, 0.052, 1.05, -1.55, 0.112, z, mat.panel, rs, false));
+    const pm = box(1.66, 0.052, 1.05, -1.55, 0.112, z, mat.panel.clone(), rs, false); // eigen materiaal: elk paneel licht apart op
+    const sh = new THREE.Mesh(new THREE.PlaneGeometry(1.62, 1.01), glintMat()); // glinstering die over het paneel trekt
+    sh.rotation.x = -Math.PI / 2; sh.position.y = 0.028; sh.renderOrder = 3; sh.visible = false; pm.add(sh); pm.userData.glint = sh;
+    out.panels.push(pm);
   }
   // Stroomkabels (lokale coördinaten van het huis): panelen -> dakgoot -> zijgevel -> meterkast, en straat -> voorgevel
   {
