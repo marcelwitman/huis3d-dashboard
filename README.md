@@ -36,5 +36,5 @@ page_overrides:
 
 ## Wind en zonnepanelen in het 3D-model
 - Struiken en het bamboebosje buigen mee met de echte wind: snelheid en vlagen uit `wind_kmh` / `wind_gust` van het Zee-tabblad (anders `wind_speed` / `wind_gust_speed` van de weer-entity), richting uit `wind_bearing`.
-- Windzak op het dak van het schuurtje: wijst benedenwinds, hangt slap bij windstil en staat recht uit vanaf ~28 km/u.
-- Zonnepanelen lichten per paneel op naar de opbrengst (een paneel in de schaduw blijft donker); bij een goede opbrengst en volle zon trekt er een glinstering over de rij.
+- Kleine, verweerde windzak op het dak van het schuurtje: wijst benedenwinds, hangt slap bij windstil en staat recht uit vanaf ~28 km/u.
+- Zonnepanelen blijven zwart; bij een goede opbrengst en volle zon trekt er een glinstering over de rij (een paneel in de schaduw glinstert niet).

@@ -70,7 +70,6 @@ export class HouseScene {
     this._buildWorld();
     this._buildSky();
     try { this.fx = new WeatherFX(this.scene, this.world, BOUNDS, this.house.trees, { sway: this.house.sway, windsock: this.house.windsock }); } catch (e) { this.fx = null; }
-    (this.house.panels || []).forEach((m) => m.material.emissive.set(0x2c5cb0)); // blauwe gloed bij opwek
     try { this.aurora = new Aurora3D(this.scene, new THREE.Vector3(...CENTER), this.camera); } catch (e) { this.aurora = null; }
     this.wx = { clouds: 0, rain: 0, fog: 0 };
     try { this.smoke = this.house.chimneyTop ? new Smoke(this.world, this.house.chimneyTop) : null; } catch (e) { this.smoke = null; }
@@ -360,12 +359,12 @@ export class HouseScene {
   }
 
   setSolar(level) { this.solarLevel = Math.max(0, Math.min(1, level || 0)); }
-  // Panelen lichten op naar de opbrengst (alleen het deel dat in de zon ligt); vol in de zon trekt er een glinstering overheen.
+  // Panelen blijven zwart; vol in de zon en met een goede opbrengst trekt er een glinstering overheen.
   _tickPanels(t, pulse) {
     const P = this.house?.panels || [], lvl = this.night ? 0 : this.solarLevel; let any = false;
     P.forEach((m, i) => {
-      const lit = this._panelLit?.[i] ?? 1, e = lvl * (0.2 + 0.8 * lit);
-      m.material.emissiveIntensity = this.view === 'solar' ? Math.max(e, lvl * 0.5) * 0.7 * pulse : e * 0.5;
+      const lit = this._panelLit?.[i] ?? 1;
+      m.material.emissiveIntensity = this.view === 'solar' ? lvl * 0.9 * pulse : 0; // panelen blijven zwart; alleen in de zonnedak-weergave de oude pols
       const g = m.userData.glint; if (!g) return;
       const want = lvl > 0.25 && lit > 0.75 ? Math.min(1, (lvl - 0.25) / 0.5) * lit : 0;
       g.userData.k = (g.userData.k || 0) + (want - (g.userData.k || 0)) * 0.08;

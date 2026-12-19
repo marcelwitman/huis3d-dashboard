@@ -1,21 +1,21 @@
-// Windzak op het dak van het schuurtje: oranje-wit gestreept, wijst met de wind mee (benedenwinds)
+// Windzak op het dak van het schuurtje: klein, verweerd roestrood en grijs gestreept, wijst met de wind mee (benedenwinds)
 // en hangt slap bij weinig wind; bij ~28 km/u (15 knopen) staat hij helemaal recht uit.
 import * as THREE from 'three';
 
-const SEG = 5, LEN = 0.56, R0 = 0.085, R1 = 0.045;
+const SEG = 5, LEN = 0.4, R0 = 0.055, R1 = 0.03;
 
 export function buildWindsock(parent, x, y, z) {
   const root = new THREE.Group(); root.position.set(x, y, z); parent.add(root);
-  const metal = new THREE.MeshStandardMaterial({ color: 0xb9bec2, metalness: 0.6, roughness: 0.35 });
-  const PH = 1.05;
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.024, PH, 10), metal);
+  const metal = new THREE.MeshStandardMaterial({ color: 0x6f7378, metalness: 0.4, roughness: 0.6 });
+  const PH = 0.7;
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.015, PH, 8), metal);
   pole.position.y = PH / 2; pole.castShadow = true; root.add(pole);
-  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), metal); cap.position.y = PH + 0.02; root.add(cap);
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 6), metal); cap.position.y = PH + 0.02; root.add(cap);
   // draaipunt bovenaan de mast; de zak ligt langs +z
   const yaw = new THREE.Group(); yaw.position.y = PH - 0.02; root.add(yaw);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(R0, 0.008, 6, 20), metal); ring.position.z = 0.02; yaw.add(ring);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(R0, 0.005, 6, 20), metal); ring.position.z = 0.02; yaw.add(ring);
   const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.06, 6), metal); arm.rotation.x = Math.PI / 2; arm.position.z = -0.0; yaw.add(arm);
-  const mats = [0xf26a1b, 0xf4f1ea].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.75, side: THREE.DoubleSide }));
+  const mats = [0xa8694a, 0xb9b3a6].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.95, side: THREE.DoubleSide }));
   const segs = []; let prev = yaw, z0 = 0.02;
   for (let i = 0; i < SEG; i++) {
     const g = new THREE.Group(); g.position.z = z0; prev.add(g);
