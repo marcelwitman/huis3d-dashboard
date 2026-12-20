@@ -315,7 +315,7 @@
     {
       "type": "water",
       "name": "Water",
-      "icon": "mdi:water",
+      "icon": "drop",
       "today": "sensor.warm_water_vandaag_geschat",
       "gas_today": "sensor.hal_gas_meter_gas_vandaag",
       "gas_stats": [
@@ -386,7 +386,7 @@
     {
       "type": "alarm",
       "name": "Alarm",
-      "icon": "mdi:alarm-light",
+      "icon": "siren",
       "local": "sensor.112_egmond_aan_zee_meldingen_bewaard",
       "local_name": "Egmond aan Zee",
       "knrm": [
@@ -540,7 +540,8 @@
           "name": "Lampen",
           "icon": "bulb",
           "page": "lights",
-          "position": "bottom"
+          "position": "bottom",
+          "hide_off": true
         },
         {
           "entity": "input_boolean.houtkachel_brandt",
@@ -579,7 +580,8 @@
           "name": "Zon wekt op",
           "icon": "sun",
           "tone": "green",
-          "position": "bottom"
+          "position": "bottom",
+          "min_w": 50
         },
         {
           "source": "wash_best",

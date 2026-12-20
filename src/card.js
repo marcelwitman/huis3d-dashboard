@@ -22,6 +22,7 @@ const ICONS = {
   plug: 'M9 2v5 M15 2v5 M6 7h12v4a6 6 0 0 1-12 0z M12 17v5',
   battery: 'M6 7h11a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z M21 10v4 M8 10v4 M11 10v4',
   drop: 'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z',
+  siren: 'M7 18v-6a5 5 0 0 1 10 0v6 M5 21h14v-3H5z M12 2v2 M4.2 5.2l1.4 1.4 M19.8 5.2l-1.4 1.4 M2 11h2 M20 11h2',
   wind: 'M3 8h11a3 3 0 1 0-3-3 M3 12h16a3 3 0 1 1-3 3 M3 16h8',
   lock: 'M6 11h12v10H6z M8 11V7a4 4 0 0 1 8 0v4',
   flame: 'M12 2c1 4 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-6 2 1 3 3 3 3s1-3 0-7z',
@@ -243,7 +244,7 @@ class Huis3dCard extends HTMLElement {
     if (!this._built) { this._build(); this._fit(); }
     this._update();
     this._pageObj?.update();
-    if (!this._fcSubbed) this._subForecast();
+    if (!this._wfcSubbed) this._subForecast();
   }
 
   getCardSize() { return 12; }
@@ -262,7 +263,7 @@ class Huis3dCard extends HTMLElement {
   }
   disconnectedCallback() {
     this._hro?.disconnect();
-    (this._fcUnsub || []).forEach((u) => { try { u(); } catch (e) { /* */ } }); this._fcUnsub = []; this._fcSubbed = false;
+    (this._wfcUnsub || []).forEach((u) => { try { u(); } catch (e) { /* */ } }); this._wfcUnsub = []; this._wfcSubbed = false;
     this._scene?.stop();
     this._pageObj?.destroy(); this._pageObj = null;
     clearInterval(this._clock);
@@ -292,7 +293,7 @@ class Huis3dCard extends HTMLElement {
       <style>${STYLE}</style>
       <ha-card class="root" style="--h:${esc(h)}">
         <div class="bg"></div>
-        ${c.pages.length > 1 ? `<div class="rail glass"><button class="rlogo${c.pages[0]?.type === 'house' ? ' active' : ''}" data-p="${c.pages.findIndex((p) => p.type === 'house')}" title="Home">${svg('home')}</button>${c.pages.map((p, i) => p.type === 'house' ? '' : `<button class="rb${i === 0 ? ' active' : ''}" data-p="${i}" title="${esc(p.name || '')}">${p.icon && String(p.icon).startsWith('mdi:') ? `<ha-icon icon="${esc(p.icon)}"></ha-icon>` : svg(p.icon || ({ house: 'home', lights: 'bulb', flights: 'plane', energy: 'bolt', weather: 'cloud', sea: 'wave', space: 'rocket' })[p.type] || 'grid')}<span>${esc(p.name || p.type)}</span></button>`).join('')}</div>` : ''}
+        ${c.pages.length > 1 ? `<div class="rail glass"><button class="rlogo${c.pages[0]?.type === 'house' ? ' active' : ''}" data-p="${c.pages.findIndex((p) => p.type === 'house')}" title="Home">${svg('home')}</button>${c.pages.map((p, i) => p.type === 'house' ? '' : `<button class="rb${i === 0 ? ' active' : ''}" data-p="${i}" title="${esc(p.name || '')}">${p.icon && String(p.icon).startsWith('mdi:') ? `<ha-icon icon="${esc(p.icon)}"></ha-icon>` : svg(p.icon || ({ house: 'home', lights: 'bulb', flights: 'plane', energy: 'bolt', weather: 'cloud', sea: 'wave', space: 'rocket', water: 'drop', alarm: 'siren' })[p.type] || 'grid')}<span>${esc(p.name || p.type)}</span></button>`).join('')}</div>` : ''}
         <div class="main${c.pages.length > 1 ? ' hasrail' : ''}">
         <div class="page house on">
         <div class="stage"></div>
@@ -369,12 +370,12 @@ class Huis3dCard extends HTMLElement {
   // ---------- weerblok (samenvatting van het Weer-tabblad) ----------
   _wxCfg() { return this._config.pages.find((p) => p.type === 'weather') || { weather: 'weather.thuis' }; }
   async _subForecast() {
-    if (this._fcSubbed || !this._hass) return;
+    if (this._wfcSubbed || !this._hass) return;
     const id = this._wxCfg().weather; if (!id) return;
-    this._fcSubbed = true; this._fc = { daily: this._st(id)?.attributes.forecast || [] }; this._fcUnsub = [];
+    this._wfcSubbed = true; this._wfc = { daily: this._st(id)?.attributes.forecast || [] }; this._wfcUnsub = [];
     for (const type of ['hourly', 'daily']) {
-      if (this._hass.demoForecast) { this._fc[type] = this._hass.demoForecast(type); continue; }
-      try { this._fcUnsub.push(await this._hass.connection.subscribeMessage((m) => { this._fc[type] = m.forecast || []; this._update(); }, { type: 'weather/subscribe_forecast', forecast_type: type, entity_id: id })); } catch (e) { /* niet ondersteund */ }
+      if (this._hass.demoForecast) { this._wfc[type] = this._hass.demoForecast(type); continue; }
+      try { this._wfcUnsub.push(await this._hass.connection.subscribeMessage((m) => { this._wfc[type] = m.forecast || []; this._update(); }, { type: 'weather/subscribe_forecast', forecast_type: type, entity_id: id })); } catch (e) { /* niet ondersteund */ }
     }
     this._update();
   }
@@ -384,17 +385,17 @@ class Huis3dCard extends HTMLElement {
     const t = Number(this._st(c.temperature)?.state ?? a.temperature);
     if (el.dataset.cond !== `${st?.state}${night}`) { el.dataset.cond = `${st?.state}${night}`; el.querySelector('.wsi').innerHTML = wx(st?.state, night); }
     el.querySelector('.wst .v').textContent = isNaN(t) ? '—' : nf(t, 0);
-    const d0 = (this._fc?.daily || [])[0];
+    const d0 = (this._wfc?.daily || [])[0];
     el.querySelector('.wsc').textContent = `${WXN[st?.state] || st?.state || ''}${d0 ? ` · ${nf(d0.templow ?? d0.temperature, 0)}° / ${nf(d0.temperature, 0)}°` : ''}`;
     // wind: één rustige regel
     const w = windInfo(this, c);
     el.querySelector('.wsa').innerHTML = w.deg != null ? `<svg viewBox="0 0 20 20"><g transform="rotate(${w.deg} 10 10)"><path d="M10 17 L6 5 L10 7.5 L14 5 Z" fill="currentColor"/></g></svg>` : '';
     el.querySelector('.wswt').textContent = w.b != null ? `${w.b} Bft${w.deg != null ? ' ' + dirName(w.deg) : ''}${w.kmh != null ? ` · ${nf(w.kmh, 0)} km/u` : ''}` : '';
     // komende uren
-    const hrs = (this._fc?.hourly || []).filter((h) => Date.parse(h.datetime) > now).filter((_, i) => i % 2 === 0).slice(0, 5);
+    const hrs = (this._wfc?.hourly || []).filter((h) => Date.parse(h.datetime) > now).filter((_, i) => i % 2 === 0).slice(0, 5);
     el.querySelector('.wshr').innerHTML = hrs.map((h) => { const hh = new Date(h.datetime).getHours(); return `<div><span>${String(hh).padStart(2, '0')}</span>${wx(h.condition, hh < 8 || hh > 17)}<b>${nf(h.temperature, 0)}°</b></div>`; }).join('');
     // regen of droog + zon, op één regel
-    const rain = (this._fc?.hourly || []).filter((h) => { const tt = Date.parse(h.datetime); return tt > now && tt < now + 12 * 3600e3 && (h.precipitation || 0) >= 0.2; });
+    const rain = (this._wfc?.hourly || []).filter((h) => { const tt = Date.parse(h.datetime); return tt > now && tt < now + 12 * 3600e3 && (h.precipitation || 0) >= 0.2; });
     const cfg = this._hass?.config || {}, sun = sunTimes(now, cfg.latitude ?? 52.62, cfg.longitude ?? 4.63);
     const hm = (x) => new Date(x).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
     const sunTxt = now < sun.rise ? `zon op ${hm(sun.rise)}` : now < sun.set ? `zon onder ${hm(sun.set)}` : `zon op ${hm(sun.rise + 864e5)}`;
@@ -867,7 +868,8 @@ class Huis3dCard extends HTMLElement {
   _updTide() {
     const el = this.shadowRoot.querySelector('.card.ftide'); if (!el) return;
     const c = this._config.pages.find((p) => p.type === 'sea') || {}, now = +this._now(), num = (id) => { const v = Number(this._st(id)?.state); return isNaN(v) ? null : v; };
-    const fc = fcPts(this._st(c.tide_forecast)); if (!fc.length) { el.innerHTML = '<div class="fo-h"><span>' + svg('wave') + ' Eb en vloed</span></div><div class="mrows"><div><span>Geen verwachting</span></div></div>'; return; }
+    const fc = fcPts(this._st(c.tide_forecast)); if (!fc.length) { el.hidden = true; el.dataset.k = ''; return; }
+    el.hidden = false;
     const key = `${fc.length}|${fc[0][0]}|${Math.floor(now / 3e5)}`; if (el.dataset.k === key) return; el.dataset.k = key;
     const cur = num(c.tide_now) ?? fc.reduce((a, p) => (Math.abs(p[0] - now) < Math.abs(a[0] - now) ? p : a))[1];
     const ahead = fc.find((p) => p[0] >= now + 30 * 6e4), rising = ahead ? ahead[1] > cur : null;
@@ -1080,7 +1082,7 @@ class Huis3dCard extends HTMLElement {
     // zonnepanelen en 'machine klaar': alleen zichtbaar als er iets te melden is, met pulserend lampje
     if (cd.source === 'solar_now' || cd.source === 'done') {
       let v = null, name = cd.name || '';
-      if (cd.source === 'solar_now') { const so = this._idle?.solarNow(); if (so) { v = so.w >= 1000 ? `${nf(so.w / 1000, 2)} kW` : `${nf(so.w, 0)} W`; name = cd.name || 'Zon wekt op'; } }
+      if (cd.source === 'solar_now') { const so = this._idle?.solarNow(); if (so && so.w >= (cd.min_w ?? 0)) { v = so.w >= 1000 ? `${nf(so.w / 1000, 2)} kW` : `${nf(so.w, 0)} W`; name = cd.name || 'Zon wekt op'; } }
       else { const it = this._idle?.doneItems().find((x) => x.a.entity === cd.entity); if (it) { v = `${it.a.name || cd.name || ''} klaar`; name = `sinds ${String(it.t.getHours()).padStart(2, '0')}:${String(it.t.getMinutes()).padStart(2, '0')}`; } }
       el.style.display = v ? '' : 'none'; if (!v) return;
       el.querySelector('b').textContent = v; el.querySelector('small').textContent = name;
@@ -1102,6 +1104,7 @@ class Huis3dCard extends HTMLElement {
     if (cd.source === 'lights_on') {
       const ids = this._lightIds(), on = ids.filter((id) => this._st(id)?.state === 'on').length;
       v = on ? `${on} aan` : 'Alles uit'; tone = on ? 'warm' : 'dim';
+      if (!on && cd.hide_off) { el.style.display = 'none'; return; }
     } else {
       const f = this._fmt(cd); v = `${f.v}${f.u ? ' ' + f.u : ''}`;
       if (cd.export_name && f.raw != null && f.raw < 0) { name = cd.export_name; v = `${this._fmt({ ...cd }).v.replace('-', '')}${f.u ? ' ' + f.u : ''}`; tone = 'green'; }
@@ -1163,7 +1166,7 @@ class Huis3dCard extends HTMLElement {
     if (this._auT && now - this._auT < 10 * 60e3) return; this._auT = now;
     try {
       const [kp, kn, w] = await Promise.all([kpForecast(), kpNow(), solarWind()]);
-      const mp = moonPos(new Date(), lat, lon), clouds = (this._fc?.hourly || []).map((h) => [Date.parse(h.datetime), h.cloud_coverage]).filter((r) => r[1] != null);
+      const mp = moonPos(new Date(), lat, lon), clouds = (this._wfc?.hourly || []).map((h) => [Date.parse(h.datetime), h.cloud_coverage]).filter((r) => r[1] != null);
       const kpv = kn?.kp ?? (kp || []).filter((r) => r.t <= now).pop()?.kp;
       const cc = clouds.length ? cloudAt(clouds, now) : this._st(this._wxCfg?.().weather || 'weather.thuis')?.attributes?.cloud_coverage;
       const a = auroraAt({ kp: kpv, bz: w?.bz, speed: w?.speed, sunAlt: sp.alt, cloud: cc, moonIllum: moonIllum(mp.phase), moonAlt: mp.alt });
@@ -1351,19 +1354,19 @@ nav button.active { color:#fff; background: rgba(255,255,255,.12); box-shadow: 0
 .wxdemo { position:absolute; top:10px; left:50%; transform:translateX(-50%); font-size:11px; padding:2px 9px; border-radius:20px; background: rgba(255,200,87,.18); color:#ffd88a; opacity:0; transition: opacity .3s; pointer-events:none; } .wxdemo.on { opacity:1; } .wsi { cursor:pointer; }
 .card.wsum { position:relative; flex-direction:column; align-items:stretch; justify-content:space-between; gap:12px; padding:14px 16px; box-sizing:border-box; }
 .wsh { display:flex; justify-content:space-between; font-size:12.5px; opacity:.6; } .wsgo { font-size:14px; line-height:1; }
-.wsn { display:flex; align-items:center; gap:10px; } .wsi .wx { width:40px; height:40px; display:block; }
-.wst { display:flex; align-items:flex-start; } .wst .v { font-size:32px; font-weight:300; letter-spacing:-.02em; line-height:1; } .wst .u { font-size:16px; font-weight:300; opacity:.6; }
+.wsn { display:flex; align-items:center; gap:10px; } .wsi .wx { width:52px; height:52px; display:block; }
+.wst { display:flex; align-items:flex-start; } .wst .v { font-size:44px; font-weight:200; letter-spacing:-.02em; line-height:1; } .wst .u { font-size:20px; font-weight:300; opacity:.6; }
 .wsr { margin-left:auto; text-align:right; display:flex; flex-direction:column; gap:3px; min-width:0; }
 .wsc { font-size:12px; opacity:.75; white-space:nowrap; }
 .wsw { display:flex; align-items:center; justify-content:flex-end; gap:4px; font-size:12px; opacity:.55; white-space:nowrap; } .wsa svg { width:12px; height:12px; display:block; }
 .wshr { display:flex; justify-content:space-between; }
-.wshr:empty { display:none; } .wshr div { display:flex; flex-direction:column; align-items:center; font-size:11.5px; gap:1px; } .wshr span { opacity:.45; font-size:10.5px; } .wshr .wx { width:22px; height:22px; } .wshr b { font-weight:500; opacity:.85; }
+.wshr:empty { display:none; } .wshr div { display:flex; flex-direction:column; align-items:center; font-size:11.5px; gap:1px; } .wshr span { opacity:.45; font-size:10.5px; } .wshr .wx { width:26px; height:26px; } .wshr b { font-weight:500; opacity:.85; font-size:13px; }
 .wsf { display:flex; justify-content:space-between; gap:8px; font-size:11.5px; opacity:.55; white-space:nowrap; } .wsf .rain { color:#8cc4ff; opacity:1; }
 .card.people { flex-direction:column; align-items:stretch; gap:8px; cursor:default; }
 .card.people:hover { transform:none; }
 .fo-d { display:grid; grid-template-columns: repeat(3, 1fr); gap:6px; } .fo-d div { display:flex; flex-direction:column; padding:7px 9px; border-radius:11px; background: rgba(255,255,255,.05); min-width:0; } .fo-d b { font-size:15px; font-weight:600; white-space:nowrap; color:#ffd88a; font-variant-numeric: tabular-nums; } .fo-d small { font-size:11px; opacity:.6; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .mrows { display:flex; flex-direction:column; gap:5px; } .mrows div { display:flex; justify-content:space-between; align-items:baseline; gap:10px; font-size:12.5px; } .mrows span { opacity:.6; } .mrows b { font-weight:600; color:#ffd88a; font-variant-numeric: tabular-nums; white-space:nowrap; }
-.card.ftide { flex-direction:column; align-items:stretch; gap:8px; padding-top:12px; padding-bottom:12px; cursor:pointer; } .tnx { display:flex; justify-content:space-between; font-size:11.5px; opacity:.55; } .tnx b { font-weight:500; font-variant-numeric: tabular-nums; }
+.card.ftide[hidden] { display:none; } .card.ftide { flex-direction:column; align-items:stretch; gap:8px; padding-top:12px; padding-bottom:12px; cursor:pointer; } .tnx { display:flex; justify-content:space-between; font-size:11.5px; opacity:.55; } .tnx b { font-weight:500; font-variant-numeric: tabular-nums; }
 .tsp { width:100%; height:34px; display:block; overflow:visible; }
 .card.fover { flex-direction:column; align-items:stretch; gap:8px; cursor:pointer; animation: foin .5s ease; } .card.fover[hidden] { display:none; }
 @keyframes foin { from { opacity:0; transform: translateY(8px); } to { opacity:1; transform:none; } }
@@ -1448,6 +1451,7 @@ nav.io.off { display:none; }
 /* ---------- chips onderaan ---------- */
 .row.bottom { flex-wrap:wrap; gap:6px; align-items:center; justify-content:center; align-content:flex-end; overflow:visible; padding:2px 0; min-width:0; }
 .row.bottom::-webkit-scrollbar { display:none; }
+@media (min-width: 901px) { .row.bottom { margin-inline:-130px; } } /* chips mogen onder de kolommen door, zodat ze op één rij passen */
 .chip { all:unset; pointer-events:auto; cursor:pointer; flex:none; display:flex; align-items:center; gap:7px; padding:4px 11px 4px 4px; border-radius:999px; background: rgba(20,22,26,.7); box-shadow: 0 6px 20px rgba(0,0,0,.25); border:1px solid rgba(255,255,255,.14); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); transition: transform .2s, background .2s; --tc:#ffd27a; }
 .chip:hover { background: rgba(36,39,45,.8); transform: translateY(-1px); }
 .chi { width:26px; height:26px; border-radius:50%; display:grid; place-items:center; color:var(--tc); background: color-mix(in srgb, var(--tc) 16%, transparent); } .chi svg { width:14px; height:14px; }

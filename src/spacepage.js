@@ -58,7 +58,7 @@ class SpacePage extends Page {
   }
   destroy() { super.destroy(); clearInterval(this._t1); clearInterval(this._t2); clearInterval(this._t3); }
   async clouds() {
-    const f = this.card._fc?.hourly;
+    const f = this.card._wfc?.hourly;
     if (f?.length) return f.map((h) => [Date.parse(h.datetime), h.cloud_coverage]).filter((r) => !isNaN(r[0]) && r[1] != null).sort((a, b) => a[0] - b[0]);
     if (this._cl && Date.now() - this._cl.ts < 30 * 60e3) return this._cl.rows;
     let rows = [];
@@ -114,7 +114,7 @@ class SpacePage extends Page {
   drawAurora() {
     const box = this.el.querySelector('.aun'); if (!box) return;
     if (!this.kp && !this.kpn) {
-      const e = cacheInfo('kp'); box.querySelector('.aut').innerHTML = `<div class="empty">${e?.err ? 'NOAA is nu niet bereikbaar.' : 'Gegevens laden…'}</div>`; return;
+      const e = cacheInfo('kp'); box.querySelector('.aut').innerHTML = `<div class="empty">${e?.err ? 'Noorderlichtgegevens even niet bereikbaar.' : 'Gegevens laden…'}</div>`; return;
     }
     const { lat, lon } = this.ll(), now = Date.now(), a = this.au = this.auroraNow(), L = auroraLabel(a.score);
     const kpv = this.kpn?.kp ?? null;
@@ -234,7 +234,7 @@ class SpacePage extends Page {
   drawLaunches() {
     const box = this.el.querySelector('.lnx'); if (!box) return;
     const now = Date.now(), L = (this.launch || []).filter((l) => l.net > now - 2 * HOUR);
-    if (!L.length) { const e = cacheInfo('launches'); box.innerHTML = `<div class="empty">${e?.err ? 'The Space Devs is nu niet bereikbaar (max. 15 vragen per uur per adres).' : 'Lanceringen laden…'}</div>`; return; }
+    if (!L.length) { const e = cacheInfo('launches'); box.innerHTML = `<div class="empty">${e?.err ? 'Lanceringen even niet bereikbaar.' : 'Lanceringen laden…'}</div>`; return; }
     const n = L[0], st = STATUS[n.status] || [n.statusName || n.status, '#b0b8c4'], sx = /spacex/i.test(n.provider), ship = /starship/i.test(n.rocket);
     const link = n.vid || (sx ? 'https://www.spacex.com/launches/' : `https://www.youtube.com/results?search_query=${encodeURIComponent(n.name + ' launch live')}`);
     const where = [n.pad, (n.place || '').split(',')[0]].filter(Boolean).join(', ');

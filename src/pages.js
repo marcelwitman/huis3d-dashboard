@@ -79,18 +79,20 @@ function niceMax(v) {
   return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
 }
 function axisY(w, h, pad, max, fmt) {
-  const f = max / Math.pow(10, Math.floor(Math.log10(max))), ticks = f === 2 || f === 4 ? 4 : 5;
+  const f = max / Math.pow(10, Math.floor(Math.log10(max))), ticks = f === 2 || f === 4 ? 4 : 5, step = max / ticks;
+  // zo weinig decimalen als nodig, zodat elke streep een ander getal krijgt (0,25 i.p.v. 0,3 · 0,3)
+  let dec = 0; while (dec < 3 && Math.abs(Math.round(step * 10 ** dec) - step * 10 ** dec) > 1e-6) dec++;
   let s = '';
   for (let i = 0; i <= ticks; i++) {
-    const v = (max / ticks) * i, y = h - pad.b - ((h - pad.t - pad.b) * i) / ticks;
-    s += `<line class="gl" x1="${pad.l}" x2="${w - pad.r}" y1="${y}" y2="${y}"/><text class="yt" x="${pad.l - 6}" y="${y + 3.5}" text-anchor="end">${fmt(v)}</text>`;
+    const v = step * i, y = h - pad.b - ((h - pad.t - pad.b) * i) / ticks;
+    s += `<line class="gl" x1="${pad.l}" x2="${w - pad.r}" y1="${y}" y2="${y}"/><text class="yt" x="${pad.l - 6}" y="${y + 3.5}" text-anchor="end">${fmt(v, dec)}</text>`;
   }
   return s;
 }
 // Tijdreeks-grafiek: series = [{pts:[[t,v]], color, fill, dash, step}]
-export function timeChart(w, h, { x0, x1, series, fmt = (v) => nf(v, 0), xticks = [], now, max }) {
+export function timeChart(w, h, { x0, x1, series, fmt = (v, d) => nf(v, d ?? 0), xticks = [], now, max, floor = 1 }) {
   const pad = { l: 40, r: 10, t: 10, b: 22 };
-  const vmax = niceMax(max ?? Math.max(1, ...series.flatMap((s) => s.pts.map((p) => p[1]))));
+  const vmax = niceMax(max ?? Math.max(floor, ...series.flatMap((s) => s.pts.map((p) => p[1]))));
   const X = (t) => pad.l + ((t - x0) / (x1 - x0)) * (w - pad.l - pad.r), Y = (v) => h - pad.b - (v / vmax) * (h - pad.t - pad.b);
   let s = `<svg width="${w}" height="${h}" class="chart">` + axisY(w, h, pad, vmax, fmt);
   s += xticks.map(([t, l]) => `<text class="xt" x="${X(t)}" y="${h - 6}" text-anchor="middle">${l}</text>`).join('');
@@ -106,9 +108,9 @@ export function timeChart(w, h, { x0, x1, series, fmt = (v) => nf(v, 0), xticks 
   return s + '</svg>';
 }
 // Staafgrafiek per dag: items = [{label, v, hi}]
-export function barChart(w, h, items, { color = '#6fb2ff', fmt = (v) => nf(v, 0), avg = true, top, dim = 0.55 } = {}) {
+export function barChart(w, h, items, { color = '#6fb2ff', fmt = (v, d) => nf(v, d ?? 0), avg = true, top, dim = 0.55, floor = 0.001 } = {}) {
   const pad = { l: 40, r: 10, t: 16, b: 22 };
-  const vmax = niceMax(Math.max(0.001, ...items.map((i) => i.v || 0)) * 1.08);
+  const vmax = niceMax(Math.max(floor, ...items.map((i) => (i.v || 0) * 1.08)));
   const n = items.length, bw = (w - pad.l - pad.r) / n, Y = (v) => h - pad.b - (v / vmax) * (h - pad.t - pad.b);
   let s = `<svg width="${w}" height="${h}" class="chart">` + axisY(w, h, pad, vmax, fmt);
   const every = Math.ceil(n / Math.max(1, Math.floor((w - 50) / 34)));
@@ -128,7 +130,7 @@ export function groupChart(w, h, cats, series, { dec = 0, minLabel = 0 } = {}) {
   const pad = { l: 44, r: 10, t: 12, b: 22 };
   const vmax = niceMax(Math.max(1, ...series.flatMap((s) => s.vals.map((v) => v || 0))) * 1.05);
   const n = cats.length, gw = (w - pad.l - pad.r) / n, k = Math.max(1, series.length), bw = Math.min(46, (gw * 0.86) / k), Y = (v) => h - pad.b - (v / vmax) * (h - pad.t - pad.b);
-  let s = `<svg width="${w}" height="${h}" class="chart">` + axisY(w, h, pad, vmax, (v) => nf(v, 0));
+  let s = `<svg width="${w}" height="${h}" class="chart">` + axisY(w, h, pad, vmax, (v, d) => nf(v, d));
   cats.forEach((cat, i) => {
     const gx = pad.l + i * gw + (gw - bw * k) / 2;
     series.forEach((se, j) => {
@@ -180,9 +182,9 @@ export class Page {
   tile(key, iconName, name, color) {
     return `<div class="glass tile" data-k="${key}" tabindex="0"><div class="ic" style="color:${color}">${ico(iconName)}</div><div class="txt"><div class="name">${esc(name)}</div><div class="val"><span class="v">—</span><span class="u"></span></div><div class="sec"></div></div></div>`;
   }
-  setTile(key, v, u, sec) {
+  setTile(key, v, u, sec, tip) {
     const t = this.el.querySelector(`.tile[data-k="${key}"]`); if (!t) return;
-    t.querySelector('.v').textContent = v; t.querySelector('.u').textContent = u || ''; t.querySelector('.sec').textContent = sec || '';
+    t.querySelector('.v').textContent = v; t.querySelector('.u').textContent = u || ''; const se = t.querySelector('.sec'); se.textContent = sec || ''; se.title = tip || sec || '';
   }
   fmtEnt(id, d) {
     const st = this.st(id), n = num(st);
@@ -560,7 +562,7 @@ class EnergyPage extends Page {
     const box = this.el.querySelector('[data-ch="gh"]'); if (!box || !this.gh) return;
     const hNow = new Date(this.now()).getHours();
     const f = this.pf('gas'), items = this.gh.map((v, i) => ({ label: String(i).padStart(2, '0'), title: `${String(i).padStart(2, '0')}:00 – ${String(i + 1).padStart(2, '0')}:00`, v: i <= hNow ? (v ?? 0) * f : null, hi: i === hNow }));
-    box.innerHTML = barChart(this.w('[data-ch="gh"]'), 150, items, { color: GAS, avg: false, dim: 0.8, fmt: (v) => (this.eur ? '€' : '') + nf(v, v < 1 ? 2 : 1) });
+    box.innerHTML = barChart(this.w('[data-ch="gh"]'), 150, items, { color: GAS, avg: false, dim: 0.8, floor: this.eur ? 0.1 : 0.05, fmt: (v, d) => (this.eur ? '€' : '') + nf(v, d ?? (v < 1 ? 2 : 1)) });
     const tot = this.gh.reduce((a, v) => a + (v || 0), 0), busy = this.gh.map((v, i) => [v || 0, i]).sort((a, b) => b[0] - a[0])[0];
     const s = this.el.querySelector('.sum[data-s="gh"]');
     if (s) s.innerHTML = tot > 0 ? `Vandaag <b>${this.fq('gas', tot, 2)}</b> · meeste gas tussen <b>${String(busy[1]).padStart(2, '0')}:00 en ${String(busy[1] + 1).padStart(2, '0')}:00</b>` : 'Vandaag nog geen gas gebruikt';
@@ -586,13 +588,13 @@ class EnergyPage extends Page {
   update() {
     const c = this.cfg, o = this.card._solarCfg();
     if (this._lt && Date.now() - this._lt > 5 * 60e3) { this._lt = Date.now(); this.load(); }
-    const p = this.fmtEnt(c.power, 0); this.setTile('power', p.v, p.u, p.n != null && p.n < 0 ? 'teruglevering' : 'afname van het net');
+    const p = this.fmtEnt(c.power, 0); this.setTile('power', p.v, p.u, p.n != null && p.n < 0 ? 'teruglevering' : 'van het net');
     const e = this.fmtEnt(c.electricity_today, 2); this.setTile('el', ...(e.n != null ? this.tq('el', e.n, 2) : [e.v, e.u]), this._cmp('el', e.n));
     const g = this.fmtEnt(c.gas_today, 2); this.setTile('gas', ...(g.n != null ? this.tq('gas', g.n, 2) : [g.v, g.u]), this._cmp('gas', g.n));
     const gm = this.long?.gas;
     if (gm) { const d0 = new Date(this.now()); d0.setHours(0, 0, 0, 0); const m0 = +new Date(d0.getFullYear(), d0.getMonth(), 1); let s = 0; for (const [t, v] of gm) if (t >= m0 && t < +d0) s += v; s += g.n || 0; this.setTile('gasm', ...this.tq('gas', s, 1), `${d0.getDate()} ${d0.getDate() === 1 ? 'dag' : 'dagen'} · ${this.fq('gas', s / d0.getDate(), 2)} per dag`); }
     if (c.solar_today) { const s = this.fmtEnt(c.solar_today, 2); this.setTile('sol', s.v, s.u, ''); }
-    else if (o) { const pts = daySeries(this.now(), o); this.setTile('sol', nf(energy(pts, +this.now()), 2), 'kWh', `max ${nf(energy(pts), 1)} kWh bij heldere lucht`); }
+    else if (o) { const pts = daySeries(this.now(), o); this.setTile('sol', nf(energy(pts, +this.now()), 2), 'kWh', `max ${nf(energy(pts), 1)} kWh`, `zonder wolken zou het vandaag max ${nf(energy(pts), 1)} kWh zijn`); }
     this.liveStandby();
     // verbruikers
     const P = this.pdata, kwhDev = (id) => (P?.grid[id] || []).reduce((a, v) => a + (v > 0 ? v : 0), 0) * (5 / 60) / 1000;
@@ -731,7 +733,7 @@ class EnergyPage extends Page {
         <div><span>Nog onbekend</span><b>${unk != null ? nf(unk, 0) + ' W' : '—'}</b><small>${unk != null ? `≈ ${per(unk)}` : ''}</small></div>
       </div>`;
     const items = N.map((n) => ({ label: String(new Date(n.t).getDate()), title: `Nacht naar ${ds(n.t)}`, v: n.min, hi: n === last }));
-    const chart = items.length ? barChart(this.w('[data-ch="sb"]'), 150, items, { color: EL, fmt: (v) => nf(v, 0), top: (v) => `${nf(v, 0)} W` }) : '<div class="empty">Nog geen nachten in de statistieken.</div>';
+    const chart = items.length ? barChart(this.w('[data-ch="sb"]'), 150, items, { color: EL, floor: 10, fmt: (v, d) => nf(v, d ?? 0), top: (v) => `${nf(v, 0)} W` }) : '<div class="empty">Nog geen nachten in de statistieken.</div>';
     const mrows = meas.map((m, i) => `<tr${m.entity ? ` data-e="${esc(m.entity)}"` : ''}><td><i style="background:${cols[i]}"></i>${esc(m.name)}${m.detail ? `<small>${esc(m.detail)}</small>` : ''}</td><td class="nw">${esc(m.when || '')}</td><td class="n"><b>${nf(m.watts, 1)} W</b>${m.note ? `<small>${esc(m.note)}</small>` : ''}</td><td class="n">${this.fq('el', yr(m.watts), 0)}</td></tr>`).join('');
     const mt = meas.length ? `<table class="tt dct sbt"><thead><tr><th>Apparaat</th><th>Gemeten</th><th class="n">Sluimer</th><th class="n">Per jaar</th></tr></thead><tbody>${mrows}<tr class="sub"><td>Samen</td><td></td><td class="n">${nf(meas.reduce((a, m) => a + (m.watts || 0), 0), 1)} W</td><td class="n">${this.fq('el', yr(meas.reduce((a, m) => a + (m.watts || 0), 0)), 0)}</td></tr></tbody></table>` : '<div class="empty">Nog niets gemeten.</div>';
     const todo = (S.todo || []).length ? `<div class="nsub sbh">Nog te meten</div><table class="nt sbtodo"><thead><tr><th>#</th><th>Wat</th><th>Waar</th><th>Verwachting</th><th>Hoe</th></tr></thead><tbody>${S.todo.map((t, i) => `<tr><td>${i + 1}</td><td>${esc(t.what)}</td><td>${esc(t.where || '')}</td><td class="nw">${esc(t.expect || '')}</td><td>${esc(t.how || '')}</td></tr>`).join('')}</tbody></table>` : '';
@@ -769,7 +771,7 @@ class EnergyPage extends Page {
       items.push({ label: 'vandaag', v: today, hi: true });
       const vals = items.slice(0, -1).map((i) => i.v).filter((v) => v != null), tot = vals.reduce((a, b) => a + b, 0);
       const f = this.pf(k), sc = items.map((it) => ({ ...it, v: it.v == null ? null : it.v * f }));
-      box.innerHTML = barChart(this.w(`[data-ch="${k}"]`), 170, sc, { color: col, dim: 0.78, fmt: (v) => (this.eur ? '€' : '') + nf(v, Number.isInteger(Math.round(v * 1000) / 1000) ? 0 : this.eur ? 2 : 1), top: (v) => (this.eur ? '€ ' + nf(v, 2) : nf(v, 1)) });
+      box.innerHTML = barChart(this.w(`[data-ch="${k}"]`), 170, sc, { color: col, dim: 0.78, fmt: (v, d) => (this.eur ? '€' : '') + nf(v, d ?? (Number.isInteger(Math.round(v * 1000) / 1000) ? 0 : this.eur ? 2 : 1)), top: (v) => (this.eur ? '€ ' + nf(v, 2) : nf(v, k === 'gas' || v < 10 ? 2 : 1)) });
       const s = this.el.querySelector(`.sum[data-s="${k}"]`);
       if (s) s.innerHTML = vals.length ? `${this.range} dagen: <b>${this.fq(k, tot, dec)}</b> · gemiddeld <b>${this.fq(k, tot / vals.length, k === 'gas' ? 2 : 1)}</b> per dag` : 'Nog geen statistieken beschikbaar';
     }
@@ -782,16 +784,13 @@ class WeatherPage extends Page {
     const c = this.cfg;
     this.el.innerHTML = this.head(c.name || 'Weer', c.subtitle || 'Egmond aan Zee') + `
       <div class="grid g4">
-        ${this.panel('s2 wnow', '', '<div class="now"></div>')}
-        ${this.panel('s1 wwind', 'Wind op het strand', '<div class="compass"></div>')}
+        ${this.panel('s3 wnow', '', '<div class="now"></div>')}
         ${this.panel('s1 wsun', 'Zon', '<div class="sunbox"></div>')}
-        ${this.panel('s3 whour', 'Komende 24 uur', '<div class="hrs"></div><div class="ch" data-ch="hr"></div>')}
-        ${this.panel('s1 wmoon', 'Maan', '<div class="moonbox"></div>')}
+        ${this.panel('s4 whour', 'Komende 24 uur', '<div class="hrs"></div><div class="ch" data-ch="hr"></div>')}
         ${this.panel('s4 wdays', 'Komende dagen', '<div class="days"></div>')}
         ${c.wind_kmh || c.wind_gust ? this.panel('s4 whist', 'Wind afgelopen 24 uur', '<div class="ch" data-ch="wh"></div><div class="lg"><i style="background:#7fd1ff"></i>Wind <i style="background:#ffa94d"></i>Stoten <span class="whs"></span></div>') : ''}
       </div>`;
     this.onClickMore('.wnow', c.weather);
-    this.onClickMore('.wwind', c.wind_type || c.wind_speed || c.weather);
     this.onClickMore('.wsun', c.sun || 'sun.sun');
     this.watchSize();
     this.subscribe();
@@ -806,7 +805,7 @@ class WeatherPage extends Page {
     const box = this.el.querySelector('[data-ch="wh"]'); if (!box || !this.wh) return;
     const now = +this.now(), x0 = now - 24 * 3600e3, h0 = new Date(x0); h0.setMinutes(0, 0, 0);
     const ticks = []; for (let t = +h0 + 3600e3; t <= now; t += 3600e3) if (new Date(t).getHours() % 3 === 0) ticks.push([t, String(new Date(t).getHours()).padStart(2, '0') + ':00']);
-    box.innerHTML = timeChart(this.w('[data-ch="wh"]'), 170, { x0, x1: now, now, series: [{ pts: this.wh.kmh, color: '#7fd1ff', fill: 0.3 }, { pts: this.wh.gust, color: '#ffa94d', width: 1.6 }], fmt: (v) => nf(v, 0), xticks: ticks });
+    box.innerHTML = timeChart(this.w('[data-ch="wh"]'), 170, { x0, x1: now, now, series: [{ pts: this.wh.kmh, color: '#7fd1ff', fill: 0.3 }, { pts: this.wh.gust, color: '#ffa94d', width: 1.6 }], floor: 20, fmt: (v, d) => nf(v, d ?? 0), xticks: ticks });
     const mx = Math.max(0, ...this.wh.gust.map((p) => p[1])), av = this.wh.kmh.length ? this.wh.kmh.reduce((a, p) => a + p[1], 0) / this.wh.kmh.length : null;
     const s = this.el.querySelector('.whs'); if (s) s.innerHTML = `${av != null ? `· gemiddeld <b>${nf(av, 0)} km/u</b>` : ''}${mx ? ` · hardste stoot <b>${nf(mx, 0)} km/u</b>` : ''}`;
   }
@@ -837,6 +836,7 @@ class WeatherPage extends Page {
       const fc0 = (this.fc?.daily || [])[0];
       now.innerHTML = `<div class="nowl">${wx(st?.state, night)}<div><div class="big">${t != null ? nf(t, 1) : '—'}<span>°C</span></div><div class="cond">${esc(WX_NL[st?.state] || st?.state || '')}${fc0 ? ` · max ${nf(fc0.temperature, 0)}° min ${nf(fc0.templow ?? fc0.temperature, 0)}°` : ''}</div></div></div>
         <div class="facts">
+          ${(() => { const w = this._wind(); return w.b != null ? `<div class="fwind" data-e="${esc(c.wind_type || c.wind_speed || '')}">${ico('wind')}<span>Wind</span><b>${w.b} Bft${w.deg != null ? ' ' + dirName(w.deg) : ''}${w.kmh != null ? ` · ${nf(w.kmh, 0)} km/u` : ''}${w.gust != null ? ` · stoten ${nf(w.gust, 0)}` : ''}</b></div>` : ''; })()}
           ${a.humidity != null ? `<div>${ico('drop')}<span>Vocht</span><b>${nf(a.humidity, 0)} %</b></div>` : ''}
           ${a.pressure != null ? `<div>${ico('gauge')}<span>Luchtdruk</span><b>${nf(a.pressure, 0)} hPa</b></div>` : ''}
           ${fc0?.precipitation != null ? `<div>${ico('water')}<span>Neerslag vandaag</span><b>${nf(fc0.precipitation, 1)} mm</b></div>` : ''}
@@ -881,20 +881,21 @@ class WeatherPage extends Page {
         const step = w < 560 ? 4 : 3;
         hbox.innerHTML = hrs.filter((_, i) => i % step === 0).map((h) => { const t = Date.parse(h.datetime), hr = new Date(t).getHours(); return `<div style="left:${40 + ((t - t0) / (t1 - t0)) * (w - 50)}px"><div class="hh">${String(hr).padStart(2, '0')}</div>${wx(h.condition, hr < 8 || hr > 17)}<b>${nf(h.temperature, 0)}°</b></div>`; }).join('');
         const temps = hrs.map((h) => [Date.parse(h.datetime), h.temperature]), rain = hrs.map((h) => [Date.parse(h.datetime), h.precipitation || 0]);
-        const tmin = Math.floor(Math.min(...temps.map((x) => x[1])) - 1), tmax = Math.ceil(Math.max(...temps.map((x) => x[1])) + 1);
+        const lo0 = Math.min(...temps.map((x) => x[1])) - 1, hi0 = Math.max(...temps.map((x) => x[1])) + 1;
+        const tstep = [1, 2, 5, 10].find((k) => (Math.ceil(hi0 / k) - Math.floor(lo0 / k)) <= 4) || 10, tmin = Math.floor(lo0 / tstep) * tstep, tmax = Math.ceil(hi0 / tstep) * tstep;
         const rmax = Math.max(2, ...rain.map((r) => r[1]));
         const pad = { l: 40, r: 10, t: 8, b: 20 }, H = 130, X = (t) => pad.l + ((t - t0) / (t1 - t0)) * (w - pad.l - pad.r);
         const Yt = (v) => pad.t + (1 - (v - tmin) / (tmax - tmin)) * (H - pad.t - pad.b), Yr = (v) => H - pad.b - (v / rmax) * (H - pad.t - pad.b) * 0.7;
         const bw = Math.max(3, (w - 50) / hrs.length * 0.6);
         let s = `<svg width="${w}" height="${H}" class="chart">`;
-        for (let i = 0; i <= 3; i++) { const v = tmin + ((tmax - tmin) * i) / 3, y = Yt(v); s += `<line class="gl" x1="${pad.l}" x2="${w - pad.r}" y1="${y}" y2="${y}"/><text class="yt" x="${pad.l - 6}" y="${y + 3.5}" text-anchor="end">${nf(v, 0)}°</text>`; }
+        for (let v = tmin; v <= tmax + 1e-9; v += tstep) { const y = Yt(v); s += `<line class="gl" x1="${pad.l}" x2="${w - pad.r}" y1="${y}" y2="${y}"/><text class="yt" x="${pad.l - 6}" y="${y + 3.5}" text-anchor="end">${nf(v, 0)}°</text>`; }
         s += rain.map(([t, v]) => (v > 0 ? `<rect x="${X(t) - bw / 2}" y="${Yr(v)}" width="${bw}" height="${H - pad.b - Yr(v)}" rx="2" fill="#6fb2ff" opacity=".75"><title>${nf(v, 1)} mm</title></rect>` : '')).join('');
         const d = temps.map(([t, v], i) => `${i ? 'L' : 'M'}${X(t).toFixed(1)} ${Yt(v).toFixed(1)}`).join(' ');
         s += `<defs><linearGradient id="tg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb26b" stop-opacity=".35"/><stop offset="1" stop-color="#ffb26b" stop-opacity="0"/></linearGradient></defs><path d="${d} L${X(t1)} ${H - pad.b} L${X(t0)} ${H - pad.b}Z" fill="url(#tg)"/><path d="${d}" fill="none" stroke="#ffb26b" stroke-width="2.2"/>`;
         const rs = rain.reduce((a, r) => a + r[1], 0);
         s += `<text class="xt" x="${w - pad.r}" y="${H - 5}" text-anchor="end">${rs > 0 ? `${nf(rs, 1)} mm regen verwacht` : 'droog'}</text></svg>`;
         ch.innerHTML = s;
-      } else { hbox.innerHTML = ''; ch.innerHTML = '<div class="empty">Geen uurverwachting beschikbaar voor deze weer-entity.</div>'; }
+      } else { hbox.innerHTML = ''; ch.innerHTML = '<div class="empty">Uurverwachting nog niet binnen.</div>'; }
     }
     const days = (this.fc?.daily || []).slice(0, 7), dbox = this.el.querySelector('.days');
     if (dbox) {
@@ -904,7 +905,7 @@ class WeatherPage extends Page {
           const t = new Date(d.datetime), l = d.templow ?? d.temperature;
           return `<div class="day"><div class="dname">${i === 0 ? 'Vandaag' : t.toLocaleDateString('nl-NL', { weekday: 'short' })}</div>${wx(d.condition, false)}<div class="tr"><span>${nf(l, 0)}°</span><div class="rgb"><i style="left:${((l - lo) / span) * 100}%;right:${100 - ((d.temperature - lo) / span) * 100}%"></i></div><b>${nf(d.temperature, 0)}°</b></div><div class="dmeta">${d.precipitation ? `${nf(d.precipitation, 1)} mm` : 'droog'}${d.wind_speed != null ? ` · ${dirName(dirDeg(d.wind_bearing) ?? 0)} ${nf(d.wind_speed, 0)}` : ''}</div></div>`;
         }).join('');
-      } else dbox.innerHTML = '<div class="empty">Geen dagverwachting beschikbaar.</div>';
+      } else dbox.innerHTML = '<div class="empty wide">Dagverwachting nog niet binnen.</div>';
     }
     void night;
   }
@@ -1030,7 +1031,7 @@ class SeaPage extends Page {
     box.innerHTML = `<div class="chips"><div><span>Nu</span><b>${nf(cur.h, 1)} <small>m · ${esc(feel)}</small></b></div><div><span>Periode</span><b>${cur.p != null ? nf(cur.p, 0) : '—'} <small>s</small></b></div><div><span>Uit het</span><b>${cur.d != null ? dirName(cur.d) : '—'}</b></div>${cur.sh != null ? `<div><span>Deining</span><b>${nf(cur.sh, 1)} <small>m${cur.sp ? ' · ' + nf(cur.sp, 0) + ' s' : ''}</small></b></div>` : ''}${mx ? `<div><span>Hoogst komende 24 u</span><b>${nf(mx.h, 1)} <small>m · ${new Date(mx.t).getHours()}:00</small></b></div>` : ''}</div>`;
     const h0 = new Date(now); h0.setMinutes(0, 0, 0); const x0 = +h0 - 12 * 3600e3, x1 = +h0 + 48 * 3600e3, xt = [];
     for (let t = x0; t <= x1; t += 3600e3) { const d = new Date(t); if (d.getHours() % 12 === 0) xt.push([t, d.getHours() === 0 ? d.toLocaleDateString('nl-NL', { weekday: 'short' }) : '12:00']); }
-    ch.innerHTML = timeChart(this.w('[data-ch="wave"]'), 170, { x0, x1, now, xticks: xt, fmt: (v) => nf(v, 1) + ' m', series: [
+    ch.innerHTML = timeChart(this.w('[data-ch="wave"]'), 170, { x0, x1, now, xticks: xt, fmt: (v, d) => nf(v, d ?? 1) + ' m', series: [
       { pts: W.map((r) => [r.t, r.h]), color: '#4fa3ff', fill: 0.35 },
       { pts: W.filter((r) => r.sh != null).map((r) => [r.t, r.sh]), color: '#9fe0ff', dash: true, width: 1.5 },
     ] });
@@ -1049,8 +1050,8 @@ class SeaPage extends Page {
     const box = this.el.querySelector('.mam'); if (!box) return;
     const st = this.st(this.cfg.sightings), key = st ? st.last_updated + st.state : 'x', now = +this.now();
     const mk = key + '|' + Math.floor(now / 6e4); if (this._mk === mk) return; this._mk = mk;
-    if (!st) { box.innerHTML = `<div class="empty">Sensor <code>${esc(this.cfg.sightings)}</code> niet gevonden. Installeer de waarneming.nl-integratie (ha-waarneming) met soortgroep zoogdieren.</div>`; return; }
-    if (st.state === 'unavailable') { box.innerHTML = '<div class="empty">waarneming.nl is nu niet bereikbaar.</div>'; return; }
+    if (!st) { box.innerHTML = `<div class="empty" title="${esc(this.cfg.sightings)} niet gevonden (ha-waarneming, soortgroep zoogdieren)">Nog geen waarnemingen binnen.</div>`; return; }
+    if (st.state === 'unavailable') { box.innerHTML = '<div class="empty">Waarnemingen even niet bereikbaar.</div>'; return; }
     const rows = seaMammals(st), days = st.attributes.days, km = st.attributes.radius_km;
     const span = `${days ? `afgelopen ${days === 1 ? '24 uur' : days + ' dagen'}` : 'recent'}${km ? ` · binnen ${nf(km, 0)} km` : ''}`;
     if (!rows.length) { box.innerHTML = `<div class="mnone">${ico('fin')}<span>Niets gespot ${esc(span)}. Blijf kijken!</span></div>`; return; }
@@ -1085,7 +1086,7 @@ class SeaPage extends Page {
     if (this.wav) this.drawWaves();
     const box = this.el.querySelector('[data-ch="tide"]'); if (!box) return;
     const T = this._tide();
-    if (!T.fc.length && !(this.past || []).length) { box.innerHTML = '<div class="empty">Geen getijverwachting gevonden. Controleer <code>tide_forecast</code> in de configuratie.</div>'; return; }
+    if (!T.fc.length && !(this.past || []).length) { box.innerHTML = `<div class="empty" title="tide_forecast: ${esc(this.cfg.tide_forecast || '—')}">Getijverwachting nog niet binnen.</div>`; return; }
     const h0 = new Date(T.now); h0.setMinutes(0, 0, 0); const x0 = +h0 - 6 * 3600e3, x1 = x0 + 30 * 3600e3;
     const evs = T.ext.map((e) => { const m = T.evs.find((x) => Math.abs(x.t - e.t) < 2 * 3600e3 && x.hw === e.hw); return m && m.v != null ? m : e; });
     box.innerHTML = tideChart(this.w('[data-ch="tide"]'), 250, { x0, x1, fc: T.fc, astro: T.astro, past: (this.past || []).filter((p) => p[0] <= T.now), now: T.now, events: evs });
@@ -1228,7 +1229,7 @@ class AlarmPage extends Page {
   _drawKnrm(K, now) {
     const box = this.el.querySelector('.aknrm'); if (!box) return;
     const chips = box.querySelector('.achips'), list = box.querySelector('.alist');
-    if (!K.found) { chips.innerHTML = ''; list.innerHTML = `<div class="empty">Geen KNRM-sensoren gevonden. Controleer <code>knrm</code> in de configuratie.</div>`; return; }
+    if (!K.found) { chips.innerHTML = ''; list.innerHTML = '<div class="empty" title="knrm-sensoren niet gevonden">Nog geen KNRM-gegevens binnen.</div>'; return; }
     const m0 = new Date(now); m0.setDate(1); m0.setHours(0, 0, 0, 0);
     const real = K.items.filter((m) => !m.ing);
     const month = real.filter((m) => m.t >= +m0).length, d30 = real.filter((m) => now - m.t < 30 * 864e5).length;
@@ -1263,7 +1264,7 @@ class AlarmPage extends Page {
   _drawLocal(L, now) {
     const box = this.el.querySelector('.aloc'); if (!box) return;
     const chips = box.querySelector('.achips'), list = box.querySelector('.alist');
-    if (L.missing) { chips.innerHTML = ''; list.innerHTML = `<div class="empty">Sensor <code>${esc(this.cfg.local || '—')}</code> niet gevonden. Controleer de 112hier-integratie.</div>`; return; }
+    if (L.missing) { chips.innerHTML = ''; list.innerHTML = `<div class="empty" title="${esc(this.cfg.local || '—')} niet gevonden (112hier)">Nog geen meldingen binnen.</div>`; return; }
     const cnt = {}; L.items.filter((m) => now - m.t < 30 * 864e5).forEach((m) => { cnt[m.dienst] = (cnt[m.dienst] || 0) + 1; });
     chips.innerHTML = Object.keys(DIENST).filter((k) => cnt[k]).map((k) => `<div style="--dc:${DIENST[k].c}" class="dchip"><span>${DIENST[k].l}</span><b>${cnt[k]}</b></div>`).join('') + `<div class="mspan"><span>Periode</span><b><small>afgelopen 30 dagen</small></b></div>`;
     list.innerHTML = L.items.length ? L.items.map((m) => {
@@ -1497,7 +1498,7 @@ class FlightsPage extends Page {
   update() {
     if (!this.hass) return;
     const st = this.st(this.ent());
-    if (!st) { this.el.querySelector('.finfo').innerHTML = `<div class="empty">Sensor <code>${esc(this.ent())}</code> niet gevonden. Installeer de Flightradar24-integratie.</div>`; return; }
+    if (!st) { this.el.querySelector('.finfo').innerHTML = `<div class="empty" title="${esc(this.ent())} niet gevonden (Flightradar24)">Vluchtgegevens nog niet binnen.</div>`; return; }
     const fl = this.flights(), air = fl.filter((f) => !f.on_ground), f = this.cur(fl);
     this.el.querySelector('.ph .sub').textContent = air.length ? `${air.filter((x) => this.hears(x)).length} boven het huis · ${air.length} in de buurt` : 'Even geen vliegtuigen in de buurt';
     this.stage(f);
@@ -1673,7 +1674,7 @@ class FlightsPage extends Page {
   updAirport() {
     const p = this.cfg.airport_prefix || 'sensor.flightradar24_', g = (k) => this.st(p + k), v = (k) => { const s = g(k); return s && !['unknown', 'unavailable'].includes(s.state) ? s.state : null; };
     const box = this.el.querySelector('.fap');
-    if (v('airport_arrivals_on_time') == null) { box.innerHTML = '<div class="empty">Kies een luchthaven in de Flightradar24-integratie (bijv. AMS).</div>'; return; }
+    if (v('airport_arrivals_on_time') == null) { box.innerHTML = '<div class="empty" title="Kies een luchthaven in de Flightradar24-integratie (bijv. AMS)">Geen luchthavengegevens.</div>'; return; }
     const pct = (a, b) => { const x = Number(a), y = Number(b); return x + y ? Math.round((x / (x + y)) * 100) : 0; };
     const ap = pct(v('airport_arrivals_on_time'), v('airport_arrivals_delayed')), dp = pct(v('departures_on_time'), v('departures_delayed'));
     const wd = Number(v('airport_wind_direction')), ws = v('airport_wind_speed');
@@ -1713,15 +1714,14 @@ class WaterPage extends Page {
         ${this.tile('shower', 'water', 'Douchetijd vandaag', WAT)}
         ${this.panel('s4 wday', `${ico('gauge')} Warm water per dag`, '<div class="wch"></div>', `<div class="seg">${[[7, '7 d'], [14, '14 d'], [30, '30 d']].map(([v, l]) => `<button data-g="range" data-v="${v}" class="${this.range === v ? 'on' : ''}">${l}</button>`).join('')}</div>`)}
         ${this.panel('s2 wweek', `${ico('drop')} Deze week tegen vorige week`, '<div class="mrows wwk"></div>')}
-        ${this.panel('s2 wset', `${ico('temp')} Aannames`, '<div class="wst"></div>')}
-      </div>
-      <div class="lhint">Schatting: de ketel verwarmt alleen tapwater, dus elk kuub gas is warm water. Koud water (wc, wasmachine) telt niet mee. In de zomer is leidingwater warmer: zet de leidingtemperatuur dan op 15–17 °C.</div>`;
+        ${this.panel('s2 wset', `${ico('temp')} Aannames`, '<div class="waset"></div><div class="wahint">Schatting: de ketel verwarmt alleen tapwater, dus elk kuub gas is warm water. Koud water (wc, wasmachine) telt niet mee. Zet in de zomer de leidingtemperatuur op 15–17 °C.</div>')}
+      </div>`;
     this.el.querySelectorAll('.seg [data-g="range"]').forEach((b) => b.addEventListener('click', () => {
       this.range = +b.dataset.v; this.el.querySelectorAll('.seg [data-g="range"]').forEach((x) => x.classList.toggle('on', x === b)); this.draw();
     }));
     this.onClickMore('.tile[data-k="today"]', c.today || c.gas_today);
     this.onClickMore('.tile[data-k="pp"]', c.today || c.gas_today);
-    this.el.querySelector('.wst').addEventListener('click', (e) => {
+    this.el.querySelector('.waset').addEventListener('click', (e) => {
       const b = e.target.closest('button[data-e]'); if (!b) return;
       const st = this.st(b.dataset.e); if (!st || !this.hass) return;
       const a = st.attributes, step = Number(a.step) || 1, v = Math.min(Number(a.max ?? 1e9), Math.max(Number(a.min ?? -1e9), Number(st.state) + step * Number(b.dataset.d)));
@@ -1738,9 +1738,9 @@ class WaterPage extends Page {
     this.setTile('pp', nf(L / P, 0), 'L', `${P} personen`);
     this.setTile('shower', nf(L / this.lpm(), 0), 'min', `bij ${nf(this.lpm(), 0)} L/min`);
     const rows = [[c.cold_temp, 'Leidingwater', '°C'], [c.use_temp, 'Gebruikstemperatuur', '°C'], [c.efficiency, 'Rendement ketel', '%']].filter((r) => r[0]);
-    const box = this.el.querySelector('.wst');
-    if (box) box.innerHTML = rows.map(([id, name, u]) => `<div class="wsr"><span>${name}</span><button data-e="${esc(id)}" data-d="-1">−</button><b>${this.st(id) ? nf(this.val(id, 0), u === '%' ? 0 : 1) : '—'} ${u}</b><button data-e="${esc(id)}" data-d="1">+</button></div>`).join('')
-      + `<div class="wsf">1 m³ gas ≈ <b>${nf(this.factor(), 0)} L</b> warm water</div>`;
+    const box = this.el.querySelector('.waset');
+    if (box) box.innerHTML = rows.map(([id, name, u]) => `<div class="war"><span>${name}</span><button data-e="${esc(id)}" data-d="-1">−</button><b>${this.st(id) ? nf(this.val(id, 0), u === '%' ? 0 : 1) : '—'} ${u}</b><button data-e="${esc(id)}" data-d="1">+</button></div>`).join('')
+      + `<div class="waf">1 m³ gas ≈ <b>${nf(this.factor(), 0)} L</b> warm water</div>`;
     const key = this.factor().toFixed(1) + '|' + Math.round(L);
     if (key !== this._key) { this._key = key; this.draw(); }
   }
@@ -1755,7 +1755,7 @@ class WaterPage extends Page {
     const items = [];
     for (let k = this.range - 1; k >= 1; k--) { const t = +d0 - k * DAY; items.push({ label: dshort(t), title: new Date(t).toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' }), v: day(k) ?? null }); }
     items.push({ label: 'vandaag', title: 'Vandaag (tot nu)', v: this.todayL(), hi: true });
-    box.innerHTML = barChart(this.w('.wch'), 230, items, { color: WAT, fmt: (v) => nf(v, 0), top: (v) => `${nf(v, 0)} L`, dim: 0.7 });
+    box.innerHTML = barChart(this.w('.wch'), 230, items, { color: WAT, floor: 20, fmt: (v, d) => nf(v, d ?? 0), top: (v) => `${nf(v, 0)} L`, dim: 0.7 });
     const full = [...Array(30).keys()].slice(1).map(day).filter((v) => v != null);
     const avg = full.length ? full.reduce((a, b) => a + b, 0) / full.length : null;
     this.setTile('avg', avg == null ? '—' : nf(avg, 0), avg == null ? '' : 'L', avg == null ? 'nog geen statistieken' : `laatste ${full.length} dagen · ${nf(avg / P, 0)} L p.p.`);
@@ -1794,7 +1794,7 @@ export const PAGE_STYLE = `
 .tile .ic svg { width:22px; height:22px; }
 .tile .name { font-size:12.5px; opacity:.75; } .tile .val { display:flex; align-items:baseline; gap:4px; margin-top:2px; }
 .tile .v { font-size:26px; font-weight:600; font-variant-numeric: tabular-nums; } .tile .u { font-size:13px; opacity:.7; }
-.tile .sec, .sec { font-size:12px; opacity:.6; } .sec.c { text-align:center; margin-top:4px; }
+.tile .sec, .sec { font-size:12px; opacity:.6; } .tile > div:not(.ic) { min-width:0; } .tile .sec, .tile .name { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .sec.c { text-align:center; margin-top:4px; }
 .chart { display:block; overflow:visible; }
 .chart .gl { stroke: rgba(255,255,255,.08); } .chart .yt, .chart .xt { fill: rgba(255,255,255,.5); font-size:10.5px; font-family:inherit; }
 .chart .bt { fill:#fff; font-size:11px; font-weight:600; } .chart .avg { stroke: rgba(255,255,255,.45); stroke-dasharray: 3 4; }
@@ -1808,7 +1808,7 @@ export const PAGE_STYLE = `
 .devs { display:flex; flex-direction:column; gap:10px; }
 .dev { cursor:pointer; } .dn { display:flex; justify-content:space-between; font-size:12.5px; } .dn span { opacity:.8; } .dn b { font-weight:600; font-variant-numeric: tabular-nums; }
 .db { height:5px; border-radius:3px; background: rgba(255,255,255,.1); margin-top:4px; overflow:hidden; } .db i { display:block; height:100%; border-radius:3px; background: linear-gradient(90deg,#7fd1ff,#5a8cff); transition: width .6s; }
-.empty { font-size:13px; opacity:.6; padding:18px 4px; line-height:1.5; } code { font-size:12px; background: rgba(255,255,255,.1); padding:1px 5px; border-radius:5px; }
+.empty { font-size:13px; opacity:.45; padding:18px 4px; line-height:1.5; text-align:center; } .empty.wide { grid-column:1 / -1; width:100%; } code { font-size:12px; background: rgba(255,255,255,.1); padding:1px 5px; border-radius:5px; }
 .wx { width:48px; height:48px; flex:none; }
 .wnow { cursor:pointer; display:flex; flex-direction:column; justify-content:center; }
 .nowl { display:flex; align-items:center; gap:16px; } .nowl .wx { width:92px; height:92px; }
@@ -1965,7 +1965,8 @@ export const PAGE_STYLE = `
 .ltt { position:relative; display:flex; flex-direction:column; min-width:0; line-height:1.2; } .ltt b { font-size:13px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .ltt small { font-size:11.5px; opacity:.6; font-variant-numeric: tabular-nums; }
 .lt.on .ltt small { color:#ffd88a; opacity:.95; }
 .lt.un { opacity:.45; }
-.wsr { display:flex; align-items:center; gap:8px; font-size:12.5px; padding:4px 0; } .wsr span { flex:1; opacity:.7; } .wsr b { min-width:62px; text-align:center; font-weight:600; color:#a9d1ff; font-variant-numeric:tabular-nums; } .wsr button { all:unset; cursor:pointer; width:30px; height:30px; border-radius:9px; display:grid; place-items:center; background:rgba(255,255,255,.08); font-size:16px; } .wsr button:active { background:rgba(111,178,255,.35); } .wwk b { color:#a9d1ff !important; } .wsf { margin-top:8px; font-size:12px; opacity:.65; } .wsf b { color:#a9d1ff; opacity:1; }
+.war { display:flex; align-items:center; gap:8px; font-size:12.5px; padding:4px 0; } .war span { flex:1; opacity:.7; } .war b { min-width:62px; text-align:center; font-weight:600; color:#a9d1ff; font-variant-numeric:tabular-nums; } .war button { all:unset; cursor:pointer; width:30px; height:30px; border-radius:9px; display:grid; place-items:center; background:rgba(255,255,255,.08); font-size:16px; } .war button:active { background:rgba(111,178,255,.35); } .wwk b { color:#a9d1ff !important; } .waf { margin-top:8px; font-size:12px; opacity:.65; } .waf b { color:#a9d1ff; opacity:1; }
+.wahint { font-size:11.5px; opacity:.4; line-height:1.45; margin-top:10px; }
 .lhint { text-align:center; font-size:11.5px; opacity:.4; margin:4px 0 8px; }
 @media (max-width: 900px) { .lrooms { grid-template-columns: 1fr; } .lgrid { grid-template-columns: 1fr 1fr; } }
 

@@ -157,7 +157,7 @@ export class IdleScreen {
     const t = num(wc.temperature) ?? (ws?.attributes.temperature != null ? Number(ws.attributes.temperature) : null);
     const key = `${ws?.state}${night}`;
     if (q('.h3-wi').dataset.k !== key) { q('.h3-wi').dataset.k = key; q('.h3-wi').innerHTML = ws ? wx(ws.state, night) : ''; }
-    const d0 = (card._fc?.daily || [])[0];
+    const d0 = (card._wfc?.daily || [])[0];
     q('.h3-sw b').textContent = t != null ? `${nf(t, 0)}°` : '—';
     q('.h3-sw small').textContent = `${WX_NL[ws?.state] || ws?.state || 'Buiten'}${d0 ? ` · ${nf(d0.templow ?? d0.temperature, 0)}°/${nf(d0.temperature, 0)}°` : ''}`;
     // binnen: eerste ruimte van de binnenklimaat-kaart, anders de thermostaat
