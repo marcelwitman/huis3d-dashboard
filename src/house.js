@@ -461,7 +461,7 @@ export function buildHouse() {
   const inter = buildInterior(H, D);
   const hide = [wEast, uEast, uRoof, uGutter, ...uTri, gables[1], ls, chimney, dk1, dk2, ...hideExtra];
   WG.children.forEach((o) => { const p = o.position; if (p.z > D - 0.3 || (p.z > 0 && p.x > 3.4 && p.x < 3.7) || (p.x < 0.4 && p.y > 3)) hide.push(o); });
-  const low = [[wBack, 1.0], [uBack, 1.0], [tuinmuur, 0.6]];
+  const low = [[wBack, 1.0], [tuinmuur, 0.6]]; // achtermuur van de badkamer blijft heel: anders steekt het groen van de duin erachter erboven uit
   low.forEach(([o]) => { o.userData.h0 = o.scale.y; o.userData.y0 = o.position.y; });
   out.interior = inter;
   out.setInterior = (on) => {

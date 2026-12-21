@@ -959,6 +959,8 @@ class Huis3dCard extends HTMLElement {
     }
     this._scene?.setRoomLights(lv);
     if (c.fireplace?.entity) this._scene?.setFire(this._st(c.fireplace.entity)?.state === 'on');
+    // ir_panels: { keuken: 'sensor.ir_paneel_keuken_vermogen' } (vermogen > 15 W, of een switch/climate die aan staat)
+    for (const [id, ent] of Object.entries(c.ir_panels || {})) { const st = this._st(ent); this._scene?.setIrPanel(id, !!st && (st.state === 'on' || st.state === 'heat' || st.attributes?.hvac_action === 'heating' || parseFloat(st.state) > 15)); }
     this._updateLabels();
     if (this._scene?.held && Date.now() - (this._heldDraw || 0) > 10e3) { this._heldDraw = Date.now(); this._scene.renderOnce(); }
     // zonnepanelen

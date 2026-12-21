@@ -311,6 +311,11 @@ export class HouseScene {
     on = !!on; if (on === this.fire) return; this.fire = on; this.smoke?.set(on);
     const F = this.house?.interior?.fire; if (F) F.mat.color.setHex(on ? 0xffa040 : 0x2a2522);
   }
+  // IR-paneel (binnen) laten gloeien als de verwarming aan staat
+  setIrPanel(id, on) {
+    const m = this.house?.interior?.irPanels?.[id]; if (!m) return;
+    const v = on ? 0.45 : 0; if (m.emissiveIntensity === v) return; m.emissiveIntensity = v; m.color.setHex(on ? 0xe0a080 : 0xf4f3ef); this.renderOnce?.();
+  }
   // opengewerkte weergave aan/uit
   setInterior(on) {
     this.interior = !!on;

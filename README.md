@@ -22,6 +22,7 @@ page_overrides:
 - Energie-tabblad: knop kWh/€ rechtsboven (onthouden per apparaat). Tarieven komen uit de Energie-instellingen van HA (stroom: gemiddelde van normaal en dal), of uit `price_electricity` / `price_gas` op de energiepagina.
 - `devices[].energy` + `room`: per verbruiker vandaag, gisteren, deze en vorige maand; apparaten met `room` vormen samen 'Verwarming per kamer'.
 - `fireplace` op de energiepagina: `hours` is een History Stats-sensor (tijd 'aan' vandaag, state_class total_increasing), zodat de teller in de langetermijnstatistiek blijft. Besparing = verbruik van `heaters` op hetzelfde uur zonder vuur (gemiddelde van `baseline_days` dagen) min het echte verbruik tijdens het stoken.
+- `ir_panels` (bovenaan de config): `{ keuken: sensor.ir_paneel_keuken_vermogen }`. In de binnen-weergave kleurt het IR-paneel warm als het vermogen boven 15 W komt (een switch of climate die aan staat of verwarmt werkt ook).
 
 ## Water
 - `type: water`: warm water geschat uit het gasverbruik (de ketel stookt alleen tapwater). Liters = m³ gas × 9,77 kWh × rendement ÷ (0,001163 × (gebruikstemp − leidingtemp)).

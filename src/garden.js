@@ -280,7 +280,7 @@ export function wildStrip(parent, trees, sway = []) {
 
   // klimop rechts (over de achterkant van het schuurtje en richting de buren): donkergroene, groenblijvende massa
   { const parts = [];
-    [[3.3, 10.0, 0.55], [4.1, 10.2, 0.65], [5.0, 10.0, 0.6], [5.9, 10.3, 0.7], [6.9, 10.2, 0.65], [6.6, 11.3, 0.6], [7.1, 12.4, 0.55]].forEach(([x, z, s], i) => {
+    [[3.3, 10.0, 0.55], [4.1, 10.5, 0.65], [5.0, 10.4, 0.6], [5.9, 10.3, 0.7], [6.9, 10.2, 0.65], [6.6, 11.3, 0.6], [7.1, 12.4, 0.55]].forEach(([x, z, s], i) => {
       for (const gg of shrubGeo(x, z, s, 700 + i, PAL.ivy)) { gg.scale(1, 0.7, 1); gg.translate(0, yAt(x, z) - 0.08, 0); parts.push(gg); } });
     // klimop die over de rand van het schuurtjesdak en de beschoeiing omlaag hangt
     for (const [x, w] of [[2.5, 1.0], [3.4, 0.5]]) { const gg = foliageBlob(0.35, 790 + x * 10, PAL.ivy, { detail: 2, flat: 0.1 }); gg.scale(w / 0.35, 0.9, 0.5); gg.translate(x, HD - 0.15, Z0 - 0.05); parts.push(gg); }
