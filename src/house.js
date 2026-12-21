@@ -108,7 +108,7 @@ export function buildHouse() {
   const out = { root, H, rooms: {}, wins: {}, panels: [], mat, neighbour: null, lamps: {}, trees: [], sway: [] };
 
   // ---- straat, stoep en tuin (zoals in het eigen model) ----
-  const S = new THREE.Group(); H.add(S);
+  const S = new THREE.Group(); H.add(S); out.site = S;
   box(9.3, 0.06, 2.6, 2.87, 0.03, -1.5, mat.pave, S, false);
   // groenstrook met kleine plantjes aan de overkant van het voetpad
   { box(9.3, 0.08, 0.9, 2.87, 0.04, -3.3, M(0x4f6b38, { roughness: 1 }), S, false);
@@ -464,9 +464,12 @@ export function buildHouse() {
   const low = [[wBack, 1.0], [tuinmuur, 0.6]]; // achtermuur van de badkamer blijft heel: anders steekt het groen van de duin erachter erboven uit
   low.forEach(([o]) => { o.userData.h0 = o.scale.y; o.userData.y0 = o.position.y; });
   out.interior = inter;
-  out.setInterior = (on) => {
-    hide.forEach((o) => { o.visible = !on; });
-    low.forEach(([o, h]) => { const full = o.geometry.parameters.height; o.scale.y = on ? h / full : 1; o.position.y = on ? h / 2 : o.userData.y0; });
+  out.cutaway = [...hide, wBack]; // bij 'alleen verdieping' blijven deze dicht tot de verdiepingsvloer (de scène snijdt ze af)
+  // floor 'upper': begane grond blijft dicht zoals buiten, alleen de verdieping is opengewerkt
+  out.setInterior = (on, floor) => {
+    const up = on && floor === 'upper';
+    hide.forEach((o) => { o.visible = !on || up; });
+    low.forEach(([o, h]) => { const cut = on && !(up && o === wBack), full = o.geometry.parameters.height; o.scale.y = cut ? h / full : 1; o.position.y = cut ? h / 2 : o.userData.y0; });
     inter.group.visible = on;
     const cap = tuinmuur.userData.cap; if (cap) cap.position.y = (on ? 0.6 : 1.9) + 0.03;
   };

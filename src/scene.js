@@ -32,7 +32,11 @@ const VIEWS = {
   top: { pos: [2, 46, 10], target: [0, 0, 0] },
   sun: { pos: [-10, 40, -50], target: [0, 3, 3] },          // vanaf de straat, met de zonneboog om het huis
   interior: { pos: [27, 27, 17], target: [-0.6, 2.2, -0.8] },   // opengewerkt, van oost/zuidoost
+  interior_ground: { pos: [18, 27, 13], target: [-0.8, 0.8, -0.2] },   // alleen begane grond, er schuin van boven in
+  interior_upper: { pos: [21, 29, 9], target: [-1.4, 3.8, -3.2] },   // alleen verdieping
 };
+// hoogte (huis-coördinaten) waarop het huis wordt doorgesneden bij 'alleen begane grond' / 'alleen verdieping'
+const FLOOR_CUT = 2.5;
 
 export class HouseScene {
   constructor(container) {
@@ -296,7 +300,8 @@ export class HouseScene {
   _applyLights() {
     const h = this.house; if (!h) return;
     const f = this.night ? 1 : 0.3, lv = this.levels, I = this.interior;
-    for (const [id, r] of Object.entries(h.rooms)) r.light.intensity = (lv[id] || 0) * r.base * f * (I ? 1.6 : 1) + (I ? (this.night ? 1.2 : 0.5) : 0);
+    const fl = this._floorNow(), hid = (id) => (fl === 'ground' && ROOMS[id]?.f === 1) || (fl === 'upper' && ROOMS[id]?.f === 0);
+    for (const [id, r] of Object.entries(h.rooms)) r.light.intensity = hid(id) ? 0 : (lv[id] || 0) * r.base * f * (I ? 1.6 : 1) + (I ? (this.night ? 1.2 : 0.5) : 0);
     for (const [id, mats] of Object.entries(h.interior?.lamps || {})) for (const m of mats) m.emissiveIntensity = 0.1 + (lv[id] || 0) * 2.2;
     for (const [id, mats] of Object.entries(h.wins)) for (const m of mats) m.emissiveIntensity = (lv[id] || 0) * (this.night ? 1.6 : 0.25);
     for (const [id, l] of Object.entries(h.lamps)) {
@@ -319,8 +324,57 @@ export class HouseScene {
   // opengewerkte weergave aan/uit
   setInterior(on) {
     this.interior = !!on;
-    this.house.setInterior?.(this.interior);
+    this._applyFloor();
     this._applyLights();
+  }
+  // binnen: 'all', 'ground' (alleen begane grond) of 'upper' (alleen verdieping)
+  setFloor(f) {
+    this.floor = f === 'ground' || f === 'upper' ? f : 'all';
+    this._applyFloor(); this._applyLights(); this.renderOnce?.();
+  }
+  _floorNow() { return this.interior ? this.floor || 'all' : 'all'; }
+  _applyFloor() {
+    const h = this.house, I = h?.interior; if (!I?.ground) return;
+    const f = this._floorNow();
+    h.setInterior?.(this.interior, f);
+    I.ground.visible = f !== 'upper'; I.upper.visible = f !== 'ground';
+    if (!this._clip) {
+      if (f === 'all') return;
+      this._initClip();
+    }
+    // ground: het hele huis (gevels, dak, ramen, interieur) wordt op FLOOR_CUT afgesneden; tuin, straat en buurhuis niet.
+    // upper: de opengewerkte delen komen terug, maar alleen tot de verdiepingsvloer (de uitbouw blijft heel).
+    const [pG, pY, pZ] = this._clip, c = h.H.localToWorld(new THREE.Vector3(0, FLOOR_CUT, 4.45));
+    pG.constant = f === 'ground' ? c.y : 1e6;
+    pY.constant = f === 'all' ? 1e6 : c.y;
+    pZ.constant = f === 'upper' ? -c.z : -1e6;
+  }
+  _initClip() {
+    const h = this.house, skip = new Set([h.site, h.neighbour].filter(Boolean));
+    const shell = [];
+    const walk = (o) => { if (skip.has(o)) return; if (o.isMesh) shell.push(o); o.children.forEach(walk); };
+    walk(h.H);
+    const cut = new Set(); (h.cutaway || []).forEach((o) => o.traverse((c) => { if (c.isMesh) cut.add(c); }));
+    const inShell = new Set(shell), used = new Set(), usedShell = new Set();
+    this.scene.traverse((o) => { if (o.isMesh && !inShell.has(o)) [].concat(o.material).forEach((m) => used.add(m)); });
+    shell.forEach((o) => { if (!cut.has(o)) [].concat(o.material).forEach((m) => usedShell.add(m)); });
+    // pG: huis boven de verdiepingsvloer weg (alleen begane grond).
+    // pY + pZ: voor de opengewerkte delen; die worden alleen afgesneden waar beide gelden: boven de vloer én in het hoofdhuis (niet de uitbouw).
+    const pG = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e6), pY = pG.clone(), pZ = new THREE.Plane(new THREE.Vector3(0, 0, 1), -1e6);
+    this._clip = [pG, pY, pZ];
+    // materiaal dat ook elders gebruikt wordt krijgt een eigen kopie, zodat bomen, tuin en de rest van het huis heel blijven
+    const copies = new Map(), copy = (m, k) => { const key = m.uuid + k; if (!copies.has(key)) copies.set(key, m.clone()); return copies.get(key); };
+    const fix = (m) => {
+      if (used.has(m)) m = copy(m, 's');
+      m.clippingPlanes = [pG]; m.clipShadows = true; return m;
+    };
+    const fixCut = (m) => {
+      if (used.has(m) || usedShell.has(m)) m = copy(m, 'c');
+      m.clippingPlanes = [pY, pZ]; m.clipIntersection = true; m.clipShadows = true; return m;
+    };
+    for (const o of shell) { const f = cut.has(o) ? fixCut : fix; o.material = Array.isArray(o.material) ? o.material.map(f) : f(o.material); }
+    this._clipCopies = copies.size;
+    this.renderer.localClippingEnabled = true;
   }
 
   // schermposities van de kamers (voor labels), in px t.o.v. het canvas

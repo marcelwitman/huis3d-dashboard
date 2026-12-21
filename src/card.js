@@ -309,6 +309,7 @@ class Huis3dCard extends HTMLElement {
             <div class="pres"><span class="pav"></span></div></div>
             <div class="clock"><div class="time"></div><div class="date"></div></div>
           </header>
+          <nav class="fl" aria-label="Verdieping"><button data-fl="all" class="active">Hele huis</button><button data-fl="ground">Begane grond</button><button data-fl="upper">Boven</button></nav>
           <aside class="col left"></aside>
           <aside class="col right"></aside>
           <section class="hero"></section>
@@ -329,6 +330,7 @@ class Huis3dCard extends HTMLElement {
     const root = this.shadowRoot;
     root.querySelectorAll('nav button[data-i]').forEach((b) => b.addEventListener('click', () => this._go(+b.dataset.i)));
     root.querySelectorAll('nav.io button').forEach((b) => b.addEventListener('click', () => this._setInside(b.dataset.io === '1')));
+    root.querySelectorAll('nav.fl button').forEach((b) => b.addEventListener('click', () => this._setFloor(b.dataset.fl)));
     root.querySelectorAll('.rail .rb, .rail .rlogo').forEach((b) => b.addEventListener('click', () => this._goPage(+b.dataset.p)));
     root.querySelector('.rotb')?.addEventListener('click', () => this._setRotate(!this._rotate));
     this._bindSun();
@@ -343,7 +345,7 @@ class Huis3dCard extends HTMLElement {
 
     try { this._thZone = +(localStorage.getItem('huis3d-thzone') || 0) || 0; } catch (e) { this._thZone = 0; }
     try { this._eunit = localStorage.getItem('huis3d-eunit') === 'eur' ? 'eur' : 'kwh'; } catch (e) { this._eunit = 'kwh'; }
-    this._scene?.dispose();
+    this._scene?.dispose(); this._floor = 'all';
     try {
       this._scene = new HouseScene(root.querySelector('.stage'));
       let saved = null; try { saved = localStorage.getItem('huis3d-rotate'); } catch (e) { /* geen opslag */ }
@@ -363,6 +365,7 @@ class Huis3dCard extends HTMLElement {
   _goHome() {
     const hi = this._config.pages.findIndex((p) => p.type === 'house');
     if (hi >= 0 && this._page !== hi) this._goPage(hi);
+    if (this._floor !== 'all') this._setFloor('all');
     if (this._inside) this._setInside(false);
     if (this._slide !== 0) this._go(0);
   }
@@ -492,7 +495,7 @@ class Huis3dCard extends HTMLElement {
     const P = this.shadowRoot.querySelector('.sunpanel'); if (!P) return;
     P.hidden = !on; this.shadowRoot.querySelector('.sunb')?.classList.toggle('on', on);
     this._scene?.setSunViz(on);
-    this._scene?.setView(on ? 'sun' : this._inside ? 'interior' : this._viewOf(this._slide));
+    this._scene?.setView(on ? 'sun' : this._inside ? this._inView() : this._viewOf(this._slide));
     if (!on) { this._stopPlay(); this._sunT = null; this._sunChip = '0'; }
     this._pathKey = null; this._applySun();
   }
@@ -558,10 +561,19 @@ class Huis3dCard extends HTMLElement {
     root.querySelectorAll('nav.io button').forEach((b) => b.classList.toggle('active', (b.dataset.io === '1') === this._inside));
     root.querySelector('.root').classList.toggle('inside', this._inside);
     this._scene?.setInterior(this._inside);
-    if (!keepView) this._scene?.setView(this._inside ? 'interior' : this._viewOf(this._slide));
+    if (!keepView) this._scene?.setView(this._inside ? this._inView() : this._viewOf(this._slide));
     if (this._scene) this._scene.onFrame = this._inside ? () => this._placeLabels() : null;
     this._updateLabels();
   }
+
+  // binnen: alles, alleen begane grond of alleen de verdieping
+  _setFloor(f) {
+    this._floor = f === 'ground' || f === 'upper' ? f : 'all';
+    this.shadowRoot.querySelectorAll('nav.fl button').forEach((b) => b.classList.toggle('active', b.dataset.fl === this._floor));
+    this._scene?.setFloor(this._floor);
+    if (this._inside) this._scene?.setView(this._inView());
+  }
+  _inView() { return this._floor === 'ground' || this._floor === 'upper' ? 'interior_' + this._floor : 'interior'; }
 
   _roomCfg() { return this._config.rooms || DEMO.rooms; }
 
@@ -594,7 +606,8 @@ class Huis3dCard extends HTMLElement {
   _placeLabels() {
     const sc = this._scene, root = this.shadowRoot; if (!sc || !this._labels) return;
     const W = sc.container.clientWidth, Hh = sc.container.clientHeight;
-    const pts = sc.projectRooms().filter((p) => this._labels[p.id] && p.visible);
+    const fl = this._floor === 'ground' ? 0 : this._floor === 'upper' ? 1 : null;
+    const pts = sc.projectRooms().filter((p) => this._labels[p.id] && p.visible && (fl == null || p.floor === fl));
     const cx = pts.reduce((a, p) => a + p.x, 0) / Math.max(1, pts.length);
     const sides = { l: [], r: [] };
     pts.forEach((p) => sides[p.x < cx ? 'l' : 'r'].push(p));
@@ -624,7 +637,7 @@ class Huis3dCard extends HTMLElement {
     if (i === this._slide) return;
     this._slide = i;
     if (this._inside && this._config.slides[i]?.solar) this._setInside(false, true);
-    this._scene?.setView(this._inside ? 'interior' : this._viewOf(i));
+    this._scene?.setView(this._inside ? this._inView() : this._viewOf(i));
     const ui = this.shadowRoot.querySelector('.ui');
     ui.classList.add('switching');
     setTimeout(() => { this._renderSlide(); this._update(); ui.classList.remove('switching'); }, 220);
@@ -1385,6 +1398,9 @@ nav button.active { color:#fff; background: rgba(255,255,255,.12); box-shadow: 0
 .pt2 { display:flex; flex-direction:column; min-width:0; } .pt2 b { font-size:14px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .pt2 small { font-size:11.5px; opacity:.65; }
 .pp.home small { color:#8fe3b2; opacity:1; }
 nav.io.off { display:none; }
+nav.fl { display:none; position:absolute; top:86px; left:50%; transform:translateX(-50%); z-index:2; padding:4px; border-radius:14px; }
+.inside nav.fl { display:flex; } .root[data-view="solar"] nav.fl { display:none; }
+nav.fl button { padding:7px 14px; font-size:13px; white-space:nowrap; }
 .flab { position:absolute; left:0; top:0; pointer-events:none; display:flex; align-items:center; gap:7px; padding:4px 11px 4px 8px; border-radius:999px; background: rgba(14,16,20,.72); border:1px solid color-mix(in srgb, var(--fc) 45%, transparent); box-shadow: 0 6px 20px rgba(0,0,0,.3), 0 0 16px color-mix(in srgb, var(--fc) 18%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); opacity:0; transition: opacity .35s; white-space:nowrap; will-change: transform; --fc:#ffc857; }
 .flab.flab-solar { --fc:#34d399; } .flab.flab-grid.back { --fc:#6fdc9a; }
 .flab .fdot { width:7px; height:7px; border-radius:50%; background:var(--fc); box-shadow:0 0 8px var(--fc); animation: chpulse 2.4s ease-in-out infinite; }
@@ -1483,7 +1499,7 @@ nav.io.off { display:none; }
   .hero { justify-content:stretch; align-items:stretch; } .solarhero { flex-direction:column; width:100%; gap:12px; } .spark, .spark svg { width:100%; } .solarhero { max-width:none; } .sdn { display:none; } .hero { flex-direction:column; gap:10px; } .sh-now { flex-direction:column; }
   .row { display:grid; grid-template-columns:1fr 1fr; } .row .card { max-width:none; }
   .hint { display:none; }
-  .navs { flex-wrap:nowrap; gap:6px; } nav button > span:not(.orb) { display:none; } nav button { padding:8px 11px; } .pres, .pav { gap:7px; } .pav1, .rotb, .sunb { width:34px; height:34px; }
+  .navs { flex-wrap:nowrap; gap:6px; } nav button > span:not(.orb) { display:none; } nav.fl { top:76px; } nav.fl button { padding:6px 11px; font-size:12.5px; } nav button { padding:8px 11px; } .pres, .pav { gap:7px; } .pav1, .rotb, .sunb { width:34px; height:34px; }
   .plist { flex-direction:column; gap:6px; } .card.people { min-width:0; }
   header { justify-content:center; } .brand { display:none; }
   .row.bottom { display:flex; flex-wrap:wrap; justify-content:flex-start; overflow:visible; } .chip { padding:6px 12px 6px 6px; } .chi { width:28px; height:28px; }

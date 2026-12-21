@@ -187,7 +187,10 @@ function bake(IN) {
 }
 
 export function buildInterior(H, D) {
-  const IN = new THREE.Group(); H.add(IN);
+  // twee lagen: begane grond en verdieping (los te tonen); IN wijst naar de laag die nu wordt opgebouwd
+  const ALL = new THREE.Group(); H.add(ALL);
+  const GROUND = new THREE.Group(), UPPER = new THREE.Group(); ALL.add(GROUND, UPPER);
+  let IN = GROUND;
   const lamps = {}; // ruimte -> [materialen van lampenkappen]
   const put = (o, x, y, z, p = IN, cast = true) => { o.position.set(x, y, z); o.castShadow = cast; o.receiveShadow = true; p.add(o); return o; };
   const box = (w, h, d, x, y, z, m, p = IN, cast = true) => put(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m), x, y, z, p, cast);
@@ -301,6 +304,7 @@ export function buildInterior(H, D) {
   box(1.95, 0.04, 0.95, 4.78, F0 - 0.02, 9.05, m.tileF, IN, false);         // badkamer
 
   // ---------- verdiepingsvloer met trapgat (x 3,55..5,65 / z 3,15..3,88) ----------
+  IN = UPPER; // plafond beneden hoort bij de verdieping: bij 'alleen begane grond' kijk je er van boven in
   const HX0 = 3.55, HX1 = 5.65, HZ0 = 3.15, HZ1 = 3.88;
   const ceilM = TM(ctex(256, 256, ceilDraw, 3, 2), { roughness: 0.95 });
   box(5.88, 0.22, HZ0, 2.94, F1 - 0.11, HZ0 / 2, ceilM);
@@ -315,6 +319,7 @@ export function buildInterior(H, D) {
   // trapgat: afwerklijst rondom
   box(HX1 - HX0, 0.22, 0.03, (HX0 + HX1) / 2, F1 - 0.11, HZ0 - 0.015, m.sage, IN, false);
 
+  IN = GROUND;
   // ---------- wanden woonkamer ----------
   // voorgevel binnen: kalkstuc, tussen de ramen een strook cementtegels achter de kachel
   box(4.74, CEIL - F0, 0.02, 2.5, (CEIL + F0) / 2, 0.135, lime(3, 2));
@@ -578,6 +583,7 @@ export function buildInterior(H, D) {
   plint([5.735, 8.55], [5.735, 9.47], F0, -1, m.tileW);
 
   // ================= VERDIEPING =================
+  IN = UPPER;
   // ---------- vloer: visgraat, met het trapgat ----------
   slab([[0.13, 0.13], [5.75, 0.13], [5.75, HZ0], [HX0, HZ0], [HX0, HZ1], [5.75, HZ1], [5.75, 4.13], [0.13, 4.13]], FU, 0.03, m.herring);
   // ---------- dak binnen: wit gestuct westelijk dakvlak met houten spanten ----------
@@ -684,7 +690,7 @@ export function buildInterior(H, D) {
     lathe([[0.05, 0.4], [0.15, 0.36], [0.19, 0.22], [0.17, 0.08], [0.12, 0]], 3.0, FU + 2.05, 3.65, rat, IN, 24);
     cyl(0.004, 0.004, 6.35 - (FU + 2.45), 3.0, (6.35 + FU + 2.45) / 2, 3.65, m.black, IN, 6); }
 
-  bake(IN);
-  IN.visible = false;
-  return { group: IN, lamps, fire, irPanels };
+  bake(GROUND); bake(UPPER);
+  ALL.visible = false;
+  return { group: ALL, ground: GROUND, upper: UPPER, lamps, fire, irPanels };
 }
