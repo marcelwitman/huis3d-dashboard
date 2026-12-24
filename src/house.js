@@ -67,10 +67,11 @@ function wall(x1, z1, x2, z2, h, m, g, y0 = 0, t = 0.25) {
   return box(t, h, Math.abs(z2 - z1) + t, x1, y0 + h / 2, (z1 + z2) / 2, m, g);
 }
 
-// Ruimtes (lokale coördinaten van het huis): middelpunt voor de lamp
+// Ruimtes (lokale coördinaten van het huis): middelpunt voor de lamp.
+// at = punt voor het label in 'Hele huis' (zichtbaar deel van de kamer); hideAll = daar geheel uit beeld, dus geen label.
 export const ROOMS = {
-  woonkamer: { f: 0, x: 0, z: 0, w: 4.92, d: 4.27 },
-  entree: { f: 0, x: 4.92, z: 0, w: 0.96, d: 2.43 },
+  woonkamer: { f: 0, x: 0, z: 0, w: 4.92, d: 4.27, at: [0.7, 0.6, 2.4] },
+  entree: { f: 0, x: 4.92, z: 0, w: 0.96, d: 2.43, hideAll: true },
   keuken: { f: 0, x: 3.68, z: 4.27, w: 2.2, d: 4.23 },
   badkamer: { f: 0, x: 3.68, z: 8.5, w: 2.2, d: 1.1 },
   berging: { f: 0, x: 1.555, z: 7.6, w: 2.0, d: 2.0 },

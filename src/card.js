@@ -9,9 +9,10 @@ import { loadSolarDays, loadPrices, todayBalance, daySaved, cloudFactor } from '
 import { loadForecast, fcLabel } from './forecast.js';
 import { SPACE_STYLE } from './spacepage.js';
 import { kpForecast, kpNow, solarWind, auroraAt, moonIllum, cloudAt } from './space.js';
+import { SidePanel, PANEL_STYLE, heatColor, heatLegend, mediaActive, mediaTitle } from './roompanel.js';
 import { makePage, PAGE_STYLE, ico, wx, windInfo, WX_NL as WXN, BFT, dirName, sunTimes } from './pages.js';
 
-const VERSION = '4.8.0';
+const VERSION = '4.9.0';
 
 // Eenvoudige lijn-iconen (fallback als ha-icon niet beschikbaar is of geen mdi: is opgegeven)
 const ICONS = {
@@ -169,11 +170,12 @@ const DEMO = {
   ],
   // Kamers in de binnen-weergave: label met temperatuur en vocht
   rooms: {
-    slaapkamer: { name: 'Slaapkamer' },
-    kantoor: { name: 'Kantoor' },
-    overloop: { name: 'Overloop', temperature: 'sensor.overloop_temperatuur_overloop_temperatuur', humidity: 'sensor.overloop_temperatuur_overloop_luchtvochtigheid' },
+    slaapkamer: { name: 'Slaapkamer', temperature: 'sensor.slaapkamer_temperatuur_slaapkamer_temperatuur', humidity: 'sensor.slaapkamer_temperatuur_slaapkamer_luchtvochtigheid' },
+    kantoor: { name: 'Kantoor', temperature: 'sensor.overloop_temperatuur_overloop_temperatuur', humidity: 'sensor.overloop_temperatuur_overloop_luchtvochtigheid' },
+    overloop: { name: 'Overloop' },
     woonkamer: { name: 'Woonkamer', temperature: 'sensor.woonkamer_temperatuur_kamer_temperatuur', humidity: 'sensor.woonkamer_temperatuur_kamer_luchtvochtigheid' },
-    entree: { name: 'Hal', temperature: 'sensor.slaapkamer_temperatuur_slaapkamer_temperatuur' },
+    entree: { name: 'Hal' },
+    berging: { name: 'Schuurtje', temperature: 'sensor.schuurtje_temperatuur_schuurtje_temperatuur', humidity: 'sensor.schuurtje_temperatuur_schuurtje_luchtvochtigheid' },
     keuken: { name: 'Keuken', temperature: 'sensor.keuken_temperatuur_keuken_temperatuur', humidity: 'sensor.keuken_temperatuur_keuken_luchtvochtigheid' },
     badkamer: { name: 'Badkamer', temperature: 'sensor.overloop_temperatuur_overloop_temperatuur_2', humidity: 'sensor.badkamer_luchtvochtigheid' },
   },
@@ -309,12 +311,14 @@ class Huis3dCard extends HTMLElement {
             <div class="pres"><span class="pav"></span></div></div>
             <div class="clock"><div class="time"></div><div class="date"></div></div>
           </header>
-          <nav class="fl" aria-label="Verdieping"><button data-fl="all" class="active">Hele huis</button><button data-fl="ground">Begane grond</button><button data-fl="upper">Boven</button></nav>
+          <nav class="fl" aria-label="Verdieping"><button data-fl="all" class="active">Hele huis</button><button data-fl="ground">Begane grond</button><button data-fl="upper">Boven</button><i class="fsep"></i><button data-hm="temp" aria-pressed="false" title="Kamers kleuren naar temperatuur">${si('temp')}<span>Warmte</span></button><button data-hm="hum" aria-pressed="false" title="Kamers kleuren naar luchtvochtigheid">${si('drop')}<span>Vocht</span></button></nav>
+          <div class="heatleg"></div>
           <aside class="col left"></aside>
           <aside class="col right"></aside>
           <section class="hero"></section>
           <footer class="row bottom"></footer>
         </div>
+        <div class="side glass" hidden></div>
         <div class="sunpanel glass" hidden>
           <div class="sph"><span class="spr"></span><button class="spx" title="Sluiten">×</button></div>
           <div class="spd"><button data-d="0">Vandaag</button><button data-d="3-20">20 mrt</button><button data-d="6-21">21 jun</button><button data-d="9-22">22 sep</button><button data-d="12-21">21 dec</button></div>
@@ -330,7 +334,9 @@ class Huis3dCard extends HTMLElement {
     const root = this.shadowRoot;
     root.querySelectorAll('nav button[data-i]').forEach((b) => b.addEventListener('click', () => this._go(+b.dataset.i)));
     root.querySelectorAll('nav.io button').forEach((b) => b.addEventListener('click', () => this._setInside(b.dataset.io === '1')));
-    root.querySelectorAll('nav.fl button').forEach((b) => b.addEventListener('click', () => this._setFloor(b.dataset.fl)));
+    root.querySelectorAll('nav.fl button[data-fl]').forEach((b) => b.addEventListener('click', () => this._setFloor(b.dataset.fl)));
+    root.querySelectorAll('nav.fl button[data-hm]').forEach((b) => b.addEventListener('click', () => this._setHeat(this._heat === b.dataset.hm ? null : b.dataset.hm)));
+    this._panel = new SidePanel(this, root.querySelector('.side'));
     root.querySelectorAll('.rail .rb, .rail .rlogo').forEach((b) => b.addEventListener('click', () => this._goPage(+b.dataset.p)));
     root.querySelector('.rotb')?.addEventListener('click', () => this._setRotate(!this._rotate));
     this._bindSun();
@@ -353,6 +359,7 @@ class Huis3dCard extends HTMLElement {
       this._scene.setView(this._viewOf(this._slide), true);
       if (this.isConnected) this._scene.start();
       this._buildFlowLabels(root.querySelector('.stage'));
+      this._bindPick(this._scene.renderer.domElement);
     } catch (err) {
       root.querySelector('.stage').innerHTML = `<div class="err">3D kon niet starten: ${esc(err.message)}</div>`;
     }
@@ -365,6 +372,7 @@ class Huis3dCard extends HTMLElement {
   _goHome() {
     const hi = this._config.pages.findIndex((p) => p.type === 'house');
     if (hi >= 0 && this._page !== hi) this._goPage(hi);
+    this._panel?.close(); if (this._heat) this._setHeat(null);
     if (this._floor !== 'all') this._setFloor('all');
     if (this._inside) this._setInside(false);
     if (this._slide !== 0) this._go(0);
@@ -537,7 +545,7 @@ class Huis3dCard extends HTMLElement {
     const c = this._config, p = c.pages[i]; if (!p) return;
     if (p.navigation_path) { history.pushState(null, '', p.navigation_path); window.dispatchEvent(new CustomEvent('location-changed', { detail: { replace: false } })); return; }
     if (i === this._page && !force) return;
-    this._page = i;
+    this._page = i; this._panel?.close();
     const root = this.shadowRoot;
     root.querySelectorAll('.rail .rb, .rail .rlogo').forEach((b) => b.classList.toggle('active', +b.dataset.p === i));
     this._pageObj?.destroy(); this._pageObj = null;
@@ -556,7 +564,7 @@ class Huis3dCard extends HTMLElement {
 
   // ---------- binnen / buiten ----------
   _setInside(on, keepView) {
-    this._inside = !!on;
+    this._inside = !!on; this._panel?.close();
     const root = this.shadowRoot;
     root.querySelectorAll('nav.io button').forEach((b) => b.classList.toggle('active', (b.dataset.io === '1') === this._inside));
     root.querySelector('.root').classList.toggle('inside', this._inside);
@@ -569,11 +577,39 @@ class Huis3dCard extends HTMLElement {
   // binnen: alles, alleen begane grond of alleen de verdieping
   _setFloor(f) {
     this._floor = f === 'ground' || f === 'upper' ? f : 'all';
-    this.shadowRoot.querySelectorAll('nav.fl button').forEach((b) => b.classList.toggle('active', b.dataset.fl === this._floor));
+    this.shadowRoot.querySelectorAll('nav.fl button[data-fl]').forEach((b) => b.classList.toggle('active', b.dataset.fl === this._floor));
     this._scene?.setFloor(this._floor);
     if (this._inside) this._scene?.setView(this._inView());
   }
   _inView() { return this._floor === 'ground' || this._floor === 'upper' ? 'interior_' + this._floor : 'interior'; }
+
+  // warmtekaart: 'temp', 'hum' of null
+  _setHeat(kind) {
+    this._heat = kind;
+    this.shadowRoot.querySelectorAll('nav.fl button[data-hm]').forEach((b) => { const on = b.dataset.hm === kind; b.classList.toggle('active', on); b.setAttribute('aria-pressed', on); });
+    const lg = this.shadowRoot.querySelector('.heatleg'); lg.classList.toggle('on', !!kind); lg.innerHTML = heatLegend(kind);
+    this._updateLabels(); this._scene?.renderOnce();
+  }
+  _roomHeat(rc) { return this._heat ? heatColor(this._heat, parseFloat(this._st(this._heat === 'temp' ? rc.temperature : rc.humidity)?.state)) : null; }
+  _openRoom(id) { if (this._roomCfg()[id]) this._panel?.open({ room: id }); }
+  _panelChanged() {
+    this.shadowRoot.querySelector('.root').classList.toggle('panel-open', !!this._panel?.isOpen);
+    const open = this._panel?.isOpen && !window.matchMedia('(max-width: 900px)').matches;
+    this._panelW = open ? 310 : 0; this._scene?.setShift(this._panelW / 2);
+    if (this._inside && this._scene) this._placeLabels();
+    const r = this._panel?.what?.room;
+    for (const [id, el] of Object.entries(this._labels || {})) el.classList.toggle('sel', id === r);
+  }
+  // tik op een kamer in het 3D-huis (slepen = draaien)
+  _bindPick(cv) {
+    let p = null;
+    cv.addEventListener('pointerdown', (e) => { p = e.isPrimary ? [e.clientX, e.clientY, Date.now()] : null; });
+    cv.addEventListener('pointerup', (e) => {
+      if (!p || !this._inside) { p = null; return; }
+      const tap = Math.hypot(e.clientX - p[0], e.clientY - p[1]) < 8 && Date.now() - p[2] < 500; p = null;
+      const id = tap ? this._scene.pickRoom(e.clientX, e.clientY) : null; if (id) this._openRoom(id);
+    });
+  }
 
   _roomCfg() { return this._config.rooms || DEMO.rooms; }
 
@@ -582,15 +618,16 @@ class Huis3dCard extends HTMLElement {
     box.querySelectorAll('.rl').forEach((e) => e.remove());
     this._labels = {};
     for (const [id, rc] of Object.entries(this._roomCfg())) {
-      const el = document.createElement('div'); el.className = 'rl';
+      const el = document.createElement('button'); el.className = 'rl';
       el.innerHTML = `<div class="rn">${esc(rc.name || id)}</div><div class="rv"></div>`;
-      el.addEventListener('click', () => rc.temperature && this._moreInfo(rc.temperature));
+      el.addEventListener('click', () => this._openRoom(id));
       box.appendChild(el); this._labels[id] = el;
     }
   }
 
   _updateLabels() {
     if (!this._labels || !this._hass) return;
+    const heat = {};
     for (const [id, rc] of Object.entries(this._roomCfg())) {
       const el = this._labels[id]; if (!el) continue;
       const parts = [];
@@ -600,7 +637,10 @@ class Huis3dCard extends HTMLElement {
       if (on) parts.push('licht aan');
       el.querySelector('.rv').textContent = parts.join(' · ');
       el.classList.toggle('lit', on);
+      const hc = this._roomHeat(rc); if (hc) heat[id] = hc;
+      el.style.setProperty('--hc', hc || 'transparent');
     }
+    this._scene?.setHeat(this._heat ? heat : null);
   }
 
   _placeLabels() {
@@ -619,13 +659,13 @@ class Huis3dCard extends HTMLElement {
       for (const p of arr) {
         const el = this._labels[p.id], lw = el.offsetWidth || 120, lh = el.offsetHeight || 36;
         let y = Math.max(p.y - lh / 2 - 26, last + 8, 70); last = y + lh;
-        let x = k === 'l' ? Math.max(8, p.x - off - lw) : Math.min(W - lw - 8, p.x + off);
-        el.style.transform = `translate(${x | 0}px, ${y | 0}px)`; el.style.opacity = 1;
-        const ex = k === 'l' ? x + lw : x, ey = y + lh - 3;
-        svgs += `<line x1="${p.x | 0}" y1="${p.y | 0}" x2="${ex | 0}" y2="${ey | 0}"/><line x1="${ex | 0}" y1="${ey | 0}" x2="${(k === 'l' ? x : x + lw) | 0}" y2="${ey | 0}"/><circle cx="${p.x | 0}" cy="${p.y | 0}" r="3"/>`;
+        let x = k === 'l' ? Math.max(8, p.x - off - lw) : Math.max(8, Math.min(W - (this._panelW || 0) - lw - 8, p.x + off));
+        el.style.transform = `translate(${x | 0}px, ${y | 0}px)`; el.style.opacity = 1; el.style.visibility = 'visible';
+        const ex = k === 'l' ? x + lw : x, ey = y + lh / 2;
+        svgs += `<line x1="${p.x | 0}" y1="${p.y | 0}" x2="${ex | 0}" y2="${ey | 0}"/><circle cx="${p.x | 0}" cy="${p.y | 0}" r="3"/>`;
       }
     }
-    for (const id of Object.keys(this._labels)) if (!pts.find((p) => p.id === id)) this._labels[id].style.opacity = 0;
+    for (const id of Object.keys(this._labels)) if (!pts.find((p) => p.id === id)) { this._labels[id].style.opacity = 0; this._labels[id].style.visibility = 'hidden'; }
     const svg = root.querySelector('.labels svg'); svg.setAttribute('viewBox', `0 0 ${W} ${Hh}`); svg.innerHTML = svgs;
   }
 
@@ -635,7 +675,7 @@ class Huis3dCard extends HTMLElement {
     const n = this._config.slides.length;
     i = ((i % n) + n) % n;
     if (i === this._slide) return;
-    this._slide = i;
+    this._slide = i; this._panel?.close();
     if (this._inside && this._config.slides[i]?.solar) this._setInside(false, true);
     this._scene?.setView(this._inside ? this._inView() : this._viewOf(i));
     const ui = this.shadowRoot.querySelector('.ui');
@@ -709,6 +749,7 @@ class Huis3dCard extends HTMLElement {
       el.addEventListener('click', () => {
         const pi = cd.page ? this._config.pages.findIndex((p) => p.type === cd.page) : -1;
         const si = cd.source === 'solar_now' || cd.source === 'wash_best' ? this._config.slides.findIndex((x) => x.solar) : -1;
+        if (cd.source === 'media') { if (this._panel.what?.media) this._panel.close(); else this._panel.open({ media: true }); return; }
         if (cd.toggle && cd.entity) { this._hass.callService('homeassistant', 'toggle', { entity_id: cd.entity }); return; }
         if (si >= 0) this._go(si); else if (pi >= 0) this._goPage(pi); else if (cd.entity) this._moreInfo(cd.entity);
       });
@@ -974,7 +1015,7 @@ class Huis3dCard extends HTMLElement {
     if (c.fireplace?.entity) this._scene?.setFire(this._st(c.fireplace.entity)?.state === 'on');
     // ir_panels: { keuken: 'sensor.ir_paneel_keuken_vermogen' } (vermogen > 15 W, of een switch/climate die aan staat)
     for (const [id, ent] of Object.entries(c.ir_panels || {})) { const st = this._st(ent); this._scene?.setIrPanel(id, !!st && (st.state === 'on' || st.state === 'heat' || st.attributes?.hvac_action === 'heating' || parseFloat(st.state) > 15)); }
-    this._updateLabels();
+    this._updateLabels(); this._panel?.update();
     if (this._scene?.held && Date.now() - (this._heldDraw || 0) > 10e3) { this._heldDraw = Date.now(); this._scene.renderOnce(); }
     // zonnepanelen
     const sn = this._solarNow();
@@ -1120,6 +1161,10 @@ class Huis3dCard extends HTMLElement {
       const ids = this._lightIds(), on = ids.filter((id) => this._st(id)?.state === 'on').length;
       v = on ? `${on} aan` : 'Alles uit'; tone = on ? 'warm' : 'dim';
       if (!on && cd.hide_off) { el.style.display = 'none'; return; }
+    } else if (cd.source === 'media') {
+      const L = this._config.media || [], a = L.find((m) => this._st(m.entity)?.state === 'playing') || L.find((m) => mediaActive(this._st(m.entity)));
+      const on = L.filter((m) => !['off', 'standby', 'unavailable', 'unknown', undefined].includes(this._st(m.entity)?.state)).length;
+      v = a ? mediaTitle(this._st(a.entity)) : on ? `${on} aan` : 'Uit'; if (a) name = a.name; tone = a ? 'violet' : 'dim';
     } else {
       const f = this._fmt(cd); v = `${f.v}${f.u ? ' ' + f.u : ''}`;
       if (cd.export_name && f.raw != null && f.raw < 0) { name = cd.export_name; v = `${this._fmt({ ...cd }).v.replace('-', '')}${f.u ? ' ' + f.u : ''}`; tone = 'green'; }
@@ -1410,7 +1455,8 @@ nav.fl button { padding:7px 14px; font-size:13px; white-space:nowrap; }
 .labels svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
 .labels line { stroke: rgba(255,255,255,.7); stroke-width:1; }
 .labels circle { fill:#fff; }
-.rl { position:absolute; left:0; top:0; pointer-events:auto; cursor:pointer; padding:2px 0 6px; color:#fff; text-shadow: 0 1px 8px rgba(0,0,0,.6); transition: opacity .3s; white-space:nowrap; }
+.rl { all:unset; box-sizing:border-box; position:absolute; left:0; top:0; pointer-events:auto; cursor:pointer; padding:6px 11px 7px; border-radius:11px; color:#fff; background: rgba(16,18,22,.78); border:1px solid rgba(255,255,255,.14); box-shadow: inset 3px 0 0 var(--hc, transparent), 0 4px 14px rgba(0,0,0,.25); transition: opacity .3s, background .2s, border-color .2s; white-space:nowrap; }
+.rl:hover { background: rgba(36,39,45,.9); } .rl.sel { border-color:#ffc857; }
 .rn { font-size:13px; font-weight:600; letter-spacing:.12em; text-transform:uppercase; }
 .rv { font-size:12.5px; opacity:.8; font-variant-numeric: tabular-nums; }
 .rv:empty { display:none; }
@@ -1473,7 +1519,7 @@ nav.fl button { padding:7px 14px; font-size:13px; white-space:nowrap; }
 .chip { all:unset; pointer-events:auto; cursor:pointer; flex:none; display:flex; align-items:center; gap:7px; padding:4px 11px 4px 4px; border-radius:999px; background: rgba(20,22,26,.7); box-shadow: 0 6px 20px rgba(0,0,0,.25); border:1px solid rgba(255,255,255,.14); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); transition: transform .2s, background .2s; --tc:#ffd27a; }
 .chip:hover { background: rgba(36,39,45,.8); transform: translateY(-1px); }
 .chi { width:26px; height:26px; border-radius:50%; display:grid; place-items:center; color:var(--tc); background: color-mix(in srgb, var(--tc) 16%, transparent); } .chi svg { width:14px; height:14px; }
-.cht { display:flex; flex-direction:column; line-height:1.15; } .cht b { font-size:13px; font-weight:600; font-variant-numeric: tabular-nums; white-space:nowrap; } .cht small { font-size:9.5px; opacity:.6; white-space:nowrap; }
+.cht { display:flex; flex-direction:column; line-height:1.15; } .cht b { max-width:118px; overflow:hidden; text-overflow:ellipsis; font-size:13px; font-weight:600; font-variant-numeric: tabular-nums; white-space:nowrap; } .cht small { font-size:9.5px; opacity:.6; white-space:nowrap; }
 .chip[data-tone="green"] { --tc:#6fdc9a; } .chip[data-tone="hot"] { --tc:#ff8a5a; } .chip[data-tone="blue"] { --tc:#7fc0ff; }
 .chip[data-tone="warm"] { --tc:#ffc857; } .chip[data-tone="warm"] .chi { box-shadow: 0 0 14px rgba(255,200,87,.35); } .chip[data-tone="dim"] { --tc:#9aa4b5; }
 .chip[data-tone="alert"] { --tc:#ff8a7a; border-color: rgba(255,120,100,.5); }
@@ -1508,7 +1554,7 @@ nav.fl button { padding:7px 14px; font-size:13px; white-space:nowrap; }
   .labels { height:52vh; top:68px; inset:68px 0 auto 0; }
   .inside .col.left, .inside .col.right { visibility:visible; }
 }
-` + PAGE_STYLE + SPACE_STYLE + IDLE_STYLE;
+` + PAGE_STYLE + SPACE_STYLE + IDLE_STYLE + PANEL_STYLE;
 
 if (!customElements.get('huis3d-card')) {
   customElements.define('huis3d-card', Huis3dCard);

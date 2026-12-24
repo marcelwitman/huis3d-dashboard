@@ -1311,7 +1311,7 @@ class AlarmPage extends Page {
 }
 
 // ---------- Lichten ----------
-class LightsPage extends Page {
+export class LightsPage extends Page {
   constructor(...a) { super(...a); this.opt = {}; }
   ents() { return (this.cfg.rooms || []).flatMap((r) => (r.lights || []).map((l) => (typeof l === 'string' ? { entity: l } : l))); }
   // toestand, met een korte optimistische overschrijving na een tik

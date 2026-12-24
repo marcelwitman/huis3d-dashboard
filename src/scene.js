@@ -74,6 +74,7 @@ export class HouseScene {
     this._buildWorld();
     this._buildSky();
     try { this.fx = new WeatherFX(this.scene, this.world, BOUNDS, this.house.trees, { sway: this.house.sway, windsock: this.house.windsock }); } catch (e) { this.fx = null; }
+    this._buildHeat();
     try { this.aurora = new Aurora3D(this.scene, new THREE.Vector3(...CENTER), this.camera); } catch (e) { this.aurora = null; }
     this.wx = { clouds: 0, rain: 0, fog: 0 };
     try { this.smoke = this.house.chimneyTop ? new Smoke(this.world, this.house.chimneyTop) : null; } catch (e) { this.smoke = null; }
@@ -324,6 +325,7 @@ export class HouseScene {
   // opengewerkte weergave aan/uit
   setInterior(on) {
     this.interior = !!on;
+    this.fx?.setInside(this.interior);
     this._applyFloor();
     this._applyLights();
   }
@@ -338,6 +340,7 @@ export class HouseScene {
     const f = this._floorNow();
     h.setInterior?.(this.interior, f);
     I.ground.visible = f !== 'upper'; I.upper.visible = f !== 'ground';
+    this._applyHeat();
     if (!this._clip) {
       if (f === 'all') return;
       this._initClip();
@@ -350,7 +353,7 @@ export class HouseScene {
     pZ.constant = f === 'upper' ? -c.z : -1e6;
   }
   _initClip() {
-    const h = this.house, skip = new Set([h.site, h.neighbour].filter(Boolean));
+    const h = this.house, skip = new Set([h.site, h.neighbour, this.heatG].filter(Boolean));
     const shell = [];
     const walk = (o) => { if (skip.has(o)) return; if (o.isMesh) shell.push(o); o.children.forEach(walk); };
     walk(h.H);
@@ -377,12 +380,40 @@ export class HouseScene {
     this.renderer.localClippingEnabled = true;
   }
 
+  // ---------- warmtekaart en aantikken: per kamer een vlak op de vloer (schuurtje: op het dak) ----------
+  _buildHeat() {
+    const G = this.heatG = new THREE.Group(); this.heat = {}; this.house.H.add(G);
+    for (const [id, r] of Object.entries(ROOMS)) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(r.w - 0.06, r.d - 0.06), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.62, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false }));
+      m.rotation.x = -Math.PI / 2; m.position.set(r.x + r.w / 2, id === 'berging' ? 2.52 : (r.f ? 2.75 : 0) + 0.12, r.z + r.d / 2);
+      m.visible = false; m.renderOrder = 2; m.userData.room = id; G.add(m); this.heat[id] = m;
+    }
+  }
+  // colors: { kamer: '#rrggbb' } of null (uit)
+  setHeat(colors) { this.heatColors = colors; this._applyHeat(); }
+  _roomShown(id) { const f = this._floorNow(); return this.interior && !(f === 'ground' && ROOMS[id].f === 1) && !(f === 'upper' && ROOMS[id].f === 0); }
+  _applyHeat() {
+    for (const [id, m] of Object.entries(this.heat || {})) {
+      const c = this.heatColors?.[id]; m.visible = !!c && this._roomShown(id); if (c) m.material.color.set(c);
+    }
+  }
+  // kamer onder een punt op het scherm (clientX/Y), of null
+  pickRoom(x, y) {
+    if (!this.interior || !this.heat) return null;
+    const b = this.renderer.domElement.getBoundingClientRect(), rc = this._pick = this._pick || new THREE.Raycaster();
+    this.heatG.updateWorldMatrix(true, true);
+    rc.setFromCamera(new THREE.Vector2(((x - b.left) / b.width) * 2 - 1, 1 - ((y - b.top) / b.height) * 2), this.camera);
+    return rc.intersectObjects(Object.values(this.heat).filter((m) => this._roomShown(m.userData.room)), false)[0]?.object.userData.room || null;
+  }
+
   // schermposities van de kamers (voor labels), in px t.o.v. het canvas
   projectRooms() {
     const out = [], W = this.container.clientWidth, Hh = this.container.clientHeight;
     this.house.H.updateMatrixWorld(true);
+    const all = this._floorNow() === 'all';
     for (const [id, r] of Object.entries(ROOMS)) {
-      const v = new THREE.Vector3(r.x + r.w / 2, (r.f ? 2.75 : 0) + 1.0, r.z + r.d / 2);
+      if (all && r.hideAll) continue; // zit in 'Hele huis' volledig achter de verdieping
+      const v = all && r.at ? new THREE.Vector3(...r.at) : new THREE.Vector3(r.x + r.w / 2, id === 'berging' ? 2.5 : (r.f ? 2.75 : 0) + 1.0, r.z + r.d / 2);
       this.house.H.localToWorld(v); v.project(this.camera);
       out.push({ id, x: (v.x * 0.5 + 0.5) * W, y: (-v.y * 0.5 + 0.5) * Hh, visible: v.z < 1, floor: r.f });
     }
@@ -460,9 +491,13 @@ export class HouseScene {
     this.renderer.domElement.style.width = w + 'px'; this.renderer.domElement.style.height = h + 'px';
     this.camera.aspect = w / h;
     this.camera.fov = w / h < 1 ? 30 / Math.max(0.55, w / h) : 32;
+    const sh = this._shift || 0; if (sh) this.camera.setViewOffset(w, h, sh, 0, w, h); else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
     this.renderOnce();
   }
+
+  // huis opzij schuiven (px) zodat het naast een open zijpaneel past
+  setShift(px) { if ((this._shift || 0) === px) return; this._shift = px; this.resize(); }
 
   // start/stop = of de kaart de animatie wil; hold = tijdelijk stil (niemand kijkt of ander venster)
   start() { this._want = true; this._sync(); }

@@ -39,3 +39,9 @@ page_overrides:
 - Struiken en het bamboebosje buigen mee met de echte wind: snelheid en vlagen uit `wind_kmh` / `wind_gust` van het Zee-tabblad (anders `wind_speed` / `wind_gust_speed` van de weer-entity), richting uit `wind_bearing`.
 - Kleine, verweerde windzak op het dak van het schuurtje: wijst benedenwinds, hangt slap bij windstil en staat recht uit vanaf ~28 km/u.
 - Zonnepanelen blijven zwart; bij een goede opbrengst en volle zon trekt er een glinstering over de rij (een paneel in de schaduw glinstert niet).
+
+## Kamers, warmtekaart en media
+- Binnen: tik op een kamer (in 3D of op het label) voor een paneel met temperatuur en vocht over 24 uur, verwarming, lampen en media. Instellen per kamer in `rooms`: `temperature`, `humidity`, `climate`, `lights`. Het schuurtje heet daar `berging`.
+- Knoppen Warmte en Vocht kleuren de vloeren (schuurtje: het dak). Kleurschalen staan in `src/roompanel.js`.
+- `media` (bovenin de config): `{ entity, name, room }` per speler; de chip `source: media` opent alle spelers.
+- De stekker `keuken_wasmachine` meet de hele stekkerdoos in de keuken en niet de wasmachine; daarom is er geen melding dat de was draait of klaar is.

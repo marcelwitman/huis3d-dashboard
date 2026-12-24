@@ -136,6 +136,8 @@ export class WeatherFX {
     if (this.sock?.dir) this.sock.tick(t, dt, this.sock.dir, kmh, gf);
   }
   set(s) { Object.assign(this.s, s); }
+  // binnen kijk je van dichtbij: wolken- en mistflarden hangen dan als een grijze waas voor het beeld
+  setInside(on) { this.inside = !!on; if (on) for (const m of this.puffs) m.visible = false; }
   get active() { const c = this.cur; return c.rain + c.snow + c.fog + c.wind + c.clouds > 0.01; }
   // dt in seconden, night = boolean
   tick(t, dt, night) {
@@ -194,7 +196,7 @@ export class WeatherFX {
     // mist + wolken
     for (const m of this.puffs) {
       const u = m.userData, cloud = u.kind === 'cloud', a = cloud ? c.clouds : c.fog;
-      m.visible = a > 0.02; if (!m.visible) continue;
+      m.visible = a > 0.02 && !this.inside; if (!m.visible) continue;
       u.x += wx * u.sp * (0.4 + c.wind) * dt; u.z += wz * u.sp * (0.4 + c.wind) * dt;
       const xr = b.x1 - b.x0 + 8, zr = b.z1 - b.z0 + 8;
       if (u.x > b.x1 + 4) u.x -= xr; if (u.x < b.x0 - 4) u.x += xr; if (u.z > b.z1 + 4) u.z -= zr; if (u.z < b.z0 - 4) u.z += zr;

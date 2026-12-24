@@ -17,14 +17,6 @@
     "home_after": 300,
     "appliances": [
       {
-        "name": "Wasmachine",
-        "entity": "binary_sensor.wasmachine_draait",
-        "running": [
-          "on"
-        ],
-        "icon": "wash"
-      },
-      {
         "name": "Droger",
         "entity": "sensor.keuken_droger_machinestatus",
         "running": [
@@ -156,7 +148,7 @@
       "devices": [
         {
           "entity": "sensor.keuken_wasmachine_vermogen",
-          "name": "Wasmachine",
+          "name": "Stekkerdoos keuken",
           "energy": "sensor.keuken_wasmachine_energie"
         },
         {
@@ -420,34 +412,83 @@
   ],
   "rooms": {
     "slaapkamer": {
-      "name": "Slaapkamer"
+      "name": "Slaapkamer",
+      "temperature": "sensor.slaapkamer_temperatuur_slaapkamer_temperatuur",
+      "humidity": "sensor.slaapkamer_temperatuur_slaapkamer_luchtvochtigheid"
     },
     "kantoor": {
-      "name": "Kantoor"
-    },
-    "overloop": {
-      "name": "Overloop",
+      "name": "Kantoor",
       "temperature": "sensor.overloop_temperatuur_overloop_temperatuur",
       "humidity": "sensor.overloop_temperatuur_overloop_luchtvochtigheid"
+    },
+    "overloop": {
+      "name": "Overloop"
     },
     "woonkamer": {
       "name": "Woonkamer",
       "temperature": "sensor.woonkamer_temperatuur_kamer_temperatuur",
-      "humidity": "sensor.woonkamer_temperatuur_kamer_luchtvochtigheid"
+      "humidity": "sensor.woonkamer_temperatuur_kamer_luchtvochtigheid",
+      "climate": "climate.verwarming_woonkamer",
+      "lights": [
+        {
+          "entity": "light.woonkamer_voor",
+          "name": "Voor"
+        },
+        {
+          "entity": "light.woonkamer_achter_1",
+          "name": "Achter 1"
+        },
+        {
+          "entity": "light.woonkamer_achter_2",
+          "name": "Achter 2"
+        },
+        {
+          "entity": "light.staand_naast_bank",
+          "name": "Staande lamp"
+        }
+      ]
     },
     "entree": {
       "name": "Hal",
-      "temperature": "sensor.slaapkamer_temperatuur_slaapkamer_temperatuur"
+      "lights": [
+        {
+          "entity": "light.hal",
+          "name": "Hal"
+        }
+      ]
     },
     "keuken": {
       "name": "Keuken",
       "temperature": "sensor.keuken_temperatuur_keuken_temperatuur",
-      "humidity": "sensor.keuken_temperatuur_keuken_luchtvochtigheid"
+      "humidity": "sensor.keuken_temperatuur_keuken_luchtvochtigheid",
+      "climate": "climate.verwarming_keuken",
+      "lights": [
+        {
+          "entity": "light.keuken_1",
+          "name": "Keuken 1"
+        },
+        {
+          "entity": "light.keuken_2",
+          "name": "Keuken 2"
+        }
+      ]
     },
     "badkamer": {
       "name": "Badkamer",
       "temperature": "sensor.overloop_temperatuur_overloop_temperatuur_2",
-      "humidity": "sensor.badkamer_luchtvochtigheid"
+      "humidity": "sensor.badkamer_luchtvochtigheid",
+      "climate": "climate.thermostaat_badkamer"
+    },
+    "berging": {
+      "name": "Schuurtje",
+      "temperature": "sensor.schuurtje_temperatuur_schuurtje_temperatuur",
+      "humidity": "sensor.schuurtje_temperatuur_schuurtje_luchtvochtigheid",
+      "lights": [
+        {
+          "entity": "light.schuurtje_licht_schuurtje",
+          "name": "Schuurtje"
+        }
+      ]
     }
   },
   "slides": [
@@ -556,13 +597,9 @@
           "position": "bottom"
         },
         {
-          "entity": "sensor.keuken_wasmachine_vermogen",
-          "name": "Wasmachine draait",
-          "icon": "wash",
-          "tone": "violet",
-          "show_when": {
-            "above": 5
-          },
+          "source": "media",
+          "name": "Muziek en tv",
+          "icon": "media",
           "position": "bottom"
         },
         {
@@ -589,14 +626,6 @@
           "icon": "wash",
           "position": "bottom",
           "hide_little": true
-        },
-        {
-          "source": "done",
-          "entity": "binary_sensor.wasmachine_draait",
-          "name": "Wasmachine",
-          "icon": "wash",
-          "tone": "violet",
-          "position": "bottom"
         },
         {
           "source": "done",
@@ -701,5 +730,17 @@
     "earliest": 7,
     "latest": 21,
     "min_kwh": 0.3
-  }
+  },
+  "media": [
+    {
+      "entity": "media_player.woonkamer",
+      "name": "Woonkamer",
+      "room": "woonkamer"
+    },
+    {
+      "entity": "media_player.nest_hub",
+      "name": "Nest Hub",
+      "room": "keuken"
+    }
+  ]
 }
