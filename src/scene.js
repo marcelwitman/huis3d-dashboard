@@ -52,7 +52,7 @@ export class HouseScene {
     container.appendChild(r.domElement); r.domElement.style.display = 'block';
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(32, 1, 0.5, 400);
+    this.camera = new THREE.PerspectiveCamera(32, 1, 2, 400);
     const c = this.controls = new OrbitControls(this.camera, r.domElement);
     c.enableDamping = true; c.dampingFactor = 0.08; c.minDistance = 14; c.maxDistance = 80;
     c.maxPolarAngle = Math.PI * 0.47; c.enablePan = false; c.autoRotateSpeed = 0.35;

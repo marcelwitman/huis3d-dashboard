@@ -12,7 +12,7 @@ import { kpForecast, kpNow, solarWind, auroraAt, moonIllum, cloudAt } from './sp
 import { SidePanel, PANEL_STYLE, heatColor, heatLegend, mediaActive, mediaTitle } from './roompanel.js';
 import { makePage, PAGE_STYLE, ico, wx, windInfo, WX_NL as WXN, BFT, dirName, sunTimes } from './pages.js';
 
-const VERSION = '4.9.1';
+const VERSION = '4.9.2';
 
 // Eenvoudige lijn-iconen (fallback als ha-icon niet beschikbaar is of geen mdi: is opgegeven)
 const ICONS = {

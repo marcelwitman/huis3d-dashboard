@@ -317,7 +317,7 @@ export function buildInterior(H, D) {
   box(5.6, 0.12, 0.09, 2.94, CEIL - 0.06, 0.18, m.sage, IN, false);
   box(5.6, 0.12, 0.09, 2.94, CEIL - 0.06, 4.08, m.sage, IN, false);
   // trapgat: afwerklijst rondom
-  box(HX1 - HX0, 0.22, 0.03, (HX0 + HX1) / 2, F1 - 0.11, HZ0 - 0.015, m.sage, IN, false);
+  box(HX1 - HX0, 0.22, 0.03, (HX0 + HX1) / 2, F1 - 0.11, HZ0 + 0.004, m.sage, IN, false);
 
   IN = GROUND;
   // ---------- wanden woonkamer ----------
@@ -433,7 +433,7 @@ export function buildInterior(H, D) {
   { const X = 2.34, Z = 0.38, blk = M(0x1b1c1e, { roughness: 0.55, metalness: 0.4 });
     box(0.85, 0.02, 0.75, X, F0 + 0.01, 0.52, M(0x111214, { roughness: 0.3, metalness: 0.2 }), IN, false);
     for (const dx of [-0.2, 0.2]) box(0.05, 0.06, 0.35, X + dx, F0 + 0.04, Z, blk);
-    box(0.5, 0.26, 0.4, X, F0 + 0.2, Z, blk); box(0.44, 0.2, 0.02, X, F0 + 0.2, Z + 0.19, M(0x0c0c0d), IN, false); // houtvak
+    box(0.5, 0.26, 0.4, X, F0 + 0.2, Z, blk); box(0.44, 0.2, 0.02, X, F0 + 0.2, Z + 0.195, M(0x0c0c0d), IN, false); // houtvak
     for (const [dx, dy] of [[-0.12, 0], [0, 0], [0.12, 0], [-0.06, 0.08], [0.06, 0.08]]) { const l = cyl(0.04, 0.04, 0.36, X + dx, F0 + 0.13 + dy, Z, TM(ctex(32, 32, grainDraw('#8a6040', 20 + (dx * 100 | 0)))), IN, 8); l.rotation.x = Math.PI / 2; }
     box(0.5, 0.5, 0.4, X, F0 + 0.58, Z, blk); box(0.54, 0.025, 0.44, X, F0 + 0.845, Z, blk);
     box(0.42, 0.38, 0.02, X, F0 + 0.58, Z + 0.205, blk); box(0.32, 0.27, 0.01, X, F0 + 0.58, Z + 0.215, m.glassD, IN, false);

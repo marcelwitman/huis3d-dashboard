@@ -251,7 +251,7 @@ export function wildStrip(parent, trees, sway = []) {
     const sg = new THREE.ShapeGeometry(new THREE.Shape(pts)); sg.translate(0, 0, Z1); parent.add(new THREE.Mesh(sg, sand)); }
   // houten beschoeiing langs de achterkant van de tuin (houdt het duin tegen), groen uitgeslagen
   { const at = algaeTex().clone(); at.needsUpdate = true; at.repeat.set(4, 1);
-    const wm = new THREE.MeshStandardMaterial({ color: 0x6f7a52, map: at, roughness: 1 }), wl = new THREE.Mesh(new THREE.BoxGeometry(X1 - X0, HD + 0.12, 0.08), wm);
+    const wm = new THREE.MeshStandardMaterial({ color: 0x6f7a52, map: at, roughness: 1 }), wl = new THREE.Mesh(new THREE.BoxGeometry(X1 - X0 + 0.02, HD + 0.12, 0.08), wm);
     wl.position.set((X0 + X1) / 2, (HD + 0.12) / 2, Z0 + 0.01); wl.castShadow = wl.receiveShadow = true; parent.add(wl);
     const post = new THREE.MeshStandardMaterial({ color: 0x4e4a3c, roughness: 1 });
     for (const x of [-1.25, 1.35]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.1, HD + 0.2, 0.1), post); p.position.set(x, (HD + 0.2) / 2, Z0 - 0.06); p.castShadow = true; parent.add(p); } }
