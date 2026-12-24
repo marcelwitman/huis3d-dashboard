@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { buildInterior, bake } from './interior.js';
 import { pavedArea, gardenWall, plankGate, wildStrip } from './garden.js';
-import { buildWindsock } from './windsock.js';
+import { buildShed } from './shed.js';
 
 const M = (c, o = {}) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.85 }, o));
 
@@ -222,38 +222,8 @@ export function buildHouse() {
     const tri = (pts, z, t) => { const g = new THREE.Mesh(new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y))), { depth: t, bevelEnabled: false }), mat.render); g.position.z = z - t / 2; g.castShadow = g.receiveShadow = true; G.add(g); uTri.push(g); };
     const xb = 3.68 + (2.5 - yBot(3.68)) / k; tri([[xb, 2.5], [5.755, 2.5], [5.755, yBot(5.755)]], 9.6, 0.25); // achter: boven de achtermuur van de uitbouw
     const xs = 4.7 + (EAVE - 2.943) / k; tri([[3.805, yTop(3.805) - 0.02], [xs, EAVE], [3.805, EAVE]], D, 0.27); } // voor: tussen het dak en de achtergevel van het huis
-  // schuurtje
-  // schuurtje van vergrijsd vurenhout, vierkant (2 x 2 m) tegen de uitbouw aan:
-  // terraskant (-z): spiegel en deur; zijpadkant (-x): raam met roedes, bakjes en regenpijp (containers ervoor); plat zwart dak
-  { const pt = plankTex(), sm = (w, h) => { const t = pt.clone(); t.needsUpdate = true; t.repeat.set(w / 1.2, h / 1.2); return M(0xffffff, { map: t, roughness: 1 }); };
-    const x0 = 1.555, x1 = 3.555, z0 = 7.6, z1 = 9.6, SH = 2.3, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-    const s1 = box(x1 - x0, SH, z1 - z0, cx, SH / 2, cz, sm(2, SH), G);
-    const post = M(0x8c877d, { roughness: 1 }); box(0.06, SH, 0.06, x0, SH / 2, z0, post, G, false);
-    // plat dak: houten boeiboord rondom, zwarte dakbedekking erop
-    const ov = 0.08; box(x1 - x0 + 2 * ov, 0.16, z1 - z0 + 2 * ov, cx, SH + 0.08, cz, sm(2.2, 0.16), G);
-    box(x1 - x0 + 2 * ov + 0.02, 0.03, z1 - z0 + 2 * ov + 0.02, cx, SH + 0.175, cz, M(0x1a1b1d, { roughness: 0.85 }), G);
-    box(x1 - x0 + 2 * ov + 0.04, 0.025, 0.04, cx, SH + 0.18, z0 - ov - 0.01, M(0xb9bec2, { metalness: 0.5, roughness: 0.4 }), G, false); // zinken daktrim voor
-    box(0.04, 0.025, z1 - z0 + 2 * ov + 0.04, x0 - ov - 0.01, SH + 0.18, cz, M(0xb9bec2, { metalness: 0.5, roughness: 0.4 }), G, false); // en opzij
-    const blk = M(0x161718, { roughness: 0.6 });
-    // terraskant: zwarte deur aan de kant van de uitbouw, rotan zonnespiegel en lantaarn ernaast
-    box(0.8, 2.0, 0.05, 3.05, 1.0, z0 - 0.02, M(0x141414), G, false); box(0.04, 0.12, 0.04, 2.73, 1.0, z0 - 0.06, M(0x9a9ea2, { metalness: 0.7 }), G, false);
-    const rot = M(0xb59a72, { roughness: 1 }), MX = 2.05, MY = 1.6, MZ = z0 - 0.03;
-    const mr = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.025, 6, 24), rot); mr.position.set(MX, MY, MZ); G.add(mr);
-    const gl = new THREE.Mesh(new THREE.CircleGeometry(0.14, 24), M(0x9fb3c0, { metalness: 0.8, roughness: 0.1 })); gl.position.set(MX, MY, MZ - 0.005); gl.rotation.y = Math.PI; G.add(gl);
-    for (let k = 0; k < 28; k++) { const a = (k / 28) * Math.PI * 2, l = k % 2 ? 0.14 : 0.2; const sp = box(0.012, l, 0.012, MX + Math.cos(a) * (0.18 + l / 2), MY + Math.sin(a) * (0.18 + l / 2), MZ, rot, G, false); sp.rotation.z = a - Math.PI / 2; }
-    // zijpadkant: raam met zwart kozijn en roedes (6 x 2), bakjes op de vensterbank
-    const WZ = 8.67, WY = 1.52, WW = 1.05, WH = 0.62, fx = x0 - 0.03;
-    box(0.02, WH, WW, x0 - 0.005, WY, WZ, M(0x3b4148, { roughness: 0.2, metalness: 0.3 }), G, false);
-    box(0.06, 0.06, WW + 0.12, fx, WY + WH / 2 + 0.03, WZ, blk, G, false); box(0.06, 0.06, WW + 0.12, fx, WY - WH / 2 - 0.03, WZ, blk, G, false);
-    box(0.06, WH, 0.06, fx, WY, WZ - WW / 2 - 0.03, blk, G, false); box(0.06, WH, 0.06, fx, WY, WZ + WW / 2 + 0.03, blk, G, false);
-    for (let i = 1; i < 6; i++) box(0.03, WH, 0.02, fx, WY, WZ - WW / 2 + (i * WW) / 6, blk, G, false);
-    box(0.03, 0.02, WW, fx, WY, WZ, blk, G, false);
-    const bak = M(0x8a6446, { roughness: 1 }); for (const dz of [-0.25, 0.25]) box(0.16, 0.14, 0.46, x0 - 0.11, WY - WH / 2 - 0.02, WZ + dz, bak, G);
-    // grijze vergaarbak + regenpijp naast het raam (kant van het terras)
-    const pvc = M(0xa9adb0, { roughness: 0.5 }); box(0.14, 0.14, 0.2, x0 - 0.08, 2.18, 7.7, pvc, G);
-    const rp = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.1, 10), pvc); rp.position.set(x0 - 0.08, 1.05, 7.7); rp.castShadow = true; G.add(rp);
-    out.windsock = buildWindsock(G, x0 + 0.18, SH + 0.19, z0 + 0.2); // windzak op de hoek van het dak (terras/zijpad)
-    out.shed = s1; }
+  // schuurtje met inrichting (zie shed.js); de windzak staat op het dak
+  out.shed = buildShed(G, plankTex()); out.windsock = out.shed.windsock;
 
   // zadeldak met puntgevels voor en achter
   // puntgevel: ExtrudeGeometry heeft UV's in meters, dus de herhaling omrekenen naar die van de muur eronder
@@ -478,6 +448,7 @@ export function buildHouse() {
     hide.forEach((o) => { o.visible = !on || up; });
     low.forEach(([o, h]) => { const cut = on && !(up && o === wBack), full = o.geometry.parameters.height; o.scale.y = cut ? h / full : 1; o.position.y = cut ? h / 2 : o.userData.y0; });
     inter.group.visible = on;
+    out.shed.setOpen(on && !up);
     const cap = tuinmuur.userData.cap; if (cap) cap.position.y = (on ? 0.6 : 1.9) + 0.03;
   };
 

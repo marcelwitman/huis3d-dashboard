@@ -483,6 +483,7 @@
       "name": "Schuurtje",
       "temperature": "sensor.schuurtje_temperatuur_schuurtje_temperatuur",
       "humidity": "sensor.schuurtje_temperatuur_schuurtje_luchtvochtigheid",
+      "door": "binary_sensor.schuurtje_deur_schuurtje_deur",
       "lights": [
         {
           "entity": "light.schuurtje_licht_schuurtje",

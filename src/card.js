@@ -12,7 +12,7 @@ import { kpForecast, kpNow, solarWind, auroraAt, moonIllum, cloudAt } from './sp
 import { SidePanel, PANEL_STYLE, heatColor, heatLegend, mediaActive, mediaTitle } from './roompanel.js';
 import { makePage, PAGE_STYLE, ico, wx, windInfo, WX_NL as WXN, BFT, dirName, sunTimes } from './pages.js';
 
-const VERSION = '4.9.2';
+const VERSION = '4.10.0';
 
 // Eenvoudige lijn-iconen (fallback als ha-icon niet beschikbaar is of geen mdi: is opgegeven)
 const ICONS = {
@@ -175,7 +175,7 @@ const DEMO = {
     overloop: { name: 'Overloop' },
     woonkamer: { name: 'Woonkamer', temperature: 'sensor.woonkamer_temperatuur_kamer_temperatuur', humidity: 'sensor.woonkamer_temperatuur_kamer_luchtvochtigheid' },
     entree: { name: 'Hal' },
-    berging: { name: 'Schuurtje', temperature: 'sensor.schuurtje_temperatuur_schuurtje_temperatuur', humidity: 'sensor.schuurtje_temperatuur_schuurtje_luchtvochtigheid' },
+    berging: { name: 'Schuurtje', temperature: 'sensor.schuurtje_temperatuur_schuurtje_temperatuur', humidity: 'sensor.schuurtje_temperatuur_schuurtje_luchtvochtigheid', door: 'binary_sensor.schuurtje_deur_schuurtje_deur' },
     keuken: { name: 'Keuken', temperature: 'sensor.keuken_temperatuur_keuken_temperatuur', humidity: 'sensor.keuken_temperatuur_keuken_luchtvochtigheid' },
     badkamer: { name: 'Badkamer', temperature: 'sensor.overloop_temperatuur_overloop_temperatuur_2', humidity: 'sensor.badkamer_luchtvochtigheid' },
   },
@@ -635,6 +635,7 @@ class Huis3dCard extends HTMLElement {
       if (rc.humidity) { const f = this._fmt({ entity: rc.humidity, decimals: 0 }); if (f.raw != null) parts.push(`${f.v}% vocht`); }
       const on = [].concat(this._config.lights?.[id] || []).some((e) => this._st(e)?.state === 'on');
       if (on) parts.push('licht aan');
+      if (rc.door && this._st(rc.door)?.state === 'on') parts.push('deur open');
       el.querySelector('.rv').textContent = parts.join(' · ');
       el.classList.toggle('lit', on);
       const hc = this._roomHeat(rc); if (hc) heat[id] = hc;
@@ -1022,6 +1023,7 @@ class Huis3dCard extends HTMLElement {
     if (c.fireplace?.entity) this._scene?.setFire(this._st(c.fireplace.entity)?.state === 'on');
     // ir_panels: { keuken: 'sensor.ir_paneel_keuken_vermogen' } (vermogen > 15 W, of een switch/climate die aan staat)
     for (const [id, ent] of Object.entries(c.ir_panels || {})) { const st = this._st(ent); this._scene?.setIrPanel(id, !!st && (st.state === 'on' || st.state === 'heat' || st.attributes?.hvac_action === 'heating' || parseFloat(st.state) > 15)); }
+    { const d = this._st(this._roomCfg().berging?.door)?.state; if (d === 'on' || d === 'off') this._scene?.setShedDoor(d === 'on'); }
     this._updateLabels(); this._panel?.update();
     if (this._scene?.held && Date.now() - (this._heldDraw || 0) > 10e3) { this._heldDraw = Date.now(); this._scene.renderOnce(); }
     // zonnepanelen

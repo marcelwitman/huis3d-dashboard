@@ -322,6 +322,12 @@ export class HouseScene {
     const m = this.house?.interior?.irPanels?.[id]; if (!m) return;
     const v = on ? 0.45 : 0; if (m.emissiveIntensity === v) return; m.emissiveIntensity = v; m.color.setHex(on ? 0xe0a080 : 0xf4f3ef); this.renderOnce?.();
   }
+  // schuurdeur open of dicht; de eerste stand staat er meteen, daarna draait hij rustig
+  setShedDoor(open) {
+    const k = open ? 1 : 0, S = this.house?.shed; if (!S || this._doorT === k) return;
+    const first = this._doorT == null; this._doorT = k;
+    if (first || !this._running) { S.setDoor(k); this.renderOnce(); }
+  }
   // opengewerkte weergave aan/uit
   setInterior(on) {
     this.interior = !!on;
@@ -419,12 +425,12 @@ export class HouseScene {
     later(step, 1500);
   }
 
-  // ---------- warmtekaart en aantikken: per kamer een vlak op de vloer (schuurtje: op het dak) ----------
+  // ---------- warmtekaart en aantikken: per kamer een vlak op de vloer ----------
   _buildHeat() {
     const G = this.heatG = new THREE.Group(); this.heat = {}; this.house.H.add(G);
     for (const [id, r] of Object.entries(ROOMS)) {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(r.w - 0.06, r.d - 0.06), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.62, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false }));
-      m.rotation.x = -Math.PI / 2; m.position.set(r.x + r.w / 2, id === 'berging' ? 2.52 : (r.f ? 2.75 : 0) + 0.12, r.z + r.d / 2);
+      m.rotation.x = -Math.PI / 2; m.position.set(r.x + r.w / 2, (r.f ? 2.75 : 0) + 0.12, r.z + r.d / 2);
       m.visible = false; m.renderOrder = 2; m.userData.room = id; G.add(m); this.heat[id] = m;
     }
   }
@@ -452,7 +458,7 @@ export class HouseScene {
     const all = this._floorNow() === 'all';
     for (const [id, r] of Object.entries(ROOMS)) {
       if (all && r.hideAll) continue; // zit in 'Hele huis' volledig achter de verdieping
-      const v = all && r.at ? new THREE.Vector3(...r.at) : new THREE.Vector3(r.x + r.w / 2, id === 'berging' ? 2.5 : (r.f ? 2.75 : 0) + 1.0, r.z + r.d / 2);
+      const v = all && r.at ? new THREE.Vector3(...r.at) : new THREE.Vector3(r.x + r.w / 2, (r.f ? 2.75 : 0) + 1.0, r.z + r.d / 2);
       this.house.H.localToWorld(v); v.project(this.camera);
       out.push({ id, x: (v.x * 0.5 + 0.5) * W, y: (-v.y * 0.5 + 0.5) * Hh, visible: v.z < 1, floor: r.f });
     }
@@ -559,7 +565,7 @@ export class HouseScene {
       // beeldsnelheid begrenzen: 60 bij slepen/draaien met de hand, 30 bij beweging, 12 als alles rustig is
       const user = this._userTs && t - this._userTs < 1500, busy = this.controls.autoRotate || this.fx?.rain?.visible || this.fire;
       const calm = !this._glintOn && (this.fx?.cur.kmh || 0) < 5; // wind (bomen, windzak) en glinsterende panelen: vloeiend genoeg op 20
-      const fps = user || this._anim ? 60 : busy ? 30 : calm ? 12 : 20;
+      const fps = user || this._anim || (this._doorT != null && this._doorT !== this.house.shed.k) ? 60 : busy ? 30 : calm ? 12 : 20;
       if (this._lf && t - this._lf < 1000 / fps - 2) return;
       this._lf = t; this._tick(t);
     };
@@ -585,6 +591,7 @@ export class HouseScene {
     // rolgordijnen woonkamer: 's avonds rustig dicht, overdag weer half open
     const bt = this._blindTarget ?? 0, bk = this._blindK ?? 0;
     if (Math.abs(bt - bk) > 0.001 || this._blindK == null) { this._blindK = this._blindK == null ? bt : bk + Math.sign(bt - bk) * Math.min(Math.abs(bt - bk), dt * 0.25); this.house.setBlinds?.(this._blindK); }
+    { const S = this.house.shed, d = (this._doorT ?? S.k) - S.k; if (d) { S.setDoor(S.k + Math.sign(d) * Math.min(Math.abs(d), (dt || 0.016) * 1.4)); this._shT = 0; } }
     this.controls.update();
     this._fadeTrees();
     // binnen hoeft de zonschaduw niet elk beeld opnieuw: twee keer per seconde is genoeg

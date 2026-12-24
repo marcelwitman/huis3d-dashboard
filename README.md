@@ -41,7 +41,8 @@ page_overrides:
 - Zonnepanelen blijven zwart; bij een goede opbrengst en volle zon trekt er een glinstering over de rij (een paneel in de schaduw glinstert niet).
 
 ## Kamers, warmtekaart en media
-- Binnen: tik op een kamer (in 3D of op het label) voor een paneel met temperatuur en vocht over 24 uur, verwarming, lampen en media. Instellen per kamer in `rooms`: `temperature`, `humidity`, `climate`, `lights`. Het schuurtje heet daar `berging`.
-- Knoppen Warmte en Vocht kleuren de vloeren (schuurtje: het dak). Kleurschalen staan in `src/roompanel.js`.
+- Binnen: tik op een kamer (in 3D of op het label) voor een paneel met temperatuur en vocht over 24 uur, verwarming, lampen en media. Instellen per kamer in `rooms`: `temperature`, `humidity`, `climate`, `lights`. Het schuurtje heet daar `berging` en kent ook `door` (deursensor): staat die op `on`, dan draait de schuurdeur in 3D open.
+- Bij Binnen gaat het dak van het schuurtje eraf. Wanden, deur en inrichting (stellingkast, koelkast, schappen, tijdritfiets op de trainer) staan in `src/shed.js`.
+- Knoppen Warmte en Vocht kleuren de vloeren. Kleurschalen staan in `src/roompanel.js`.
 - `media` (bovenin de config): `{ entity, name, room }` per speler; de chip `source: media` opent alle spelers.
 - De stekker `keuken_wasmachine` meet de hele stekkerdoos in de keuken en niet de wasmachine; daarom is er geen melding dat de was draait of klaar is.

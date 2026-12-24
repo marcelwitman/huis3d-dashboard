@@ -54,11 +54,12 @@ export class SidePanel {
     this.players = what.media ? c.media || [] : (c.media || []).filter((m) => m.room === what.room);
     const L = [].concat(rc.lights || []).map((l) => (typeof l === 'string' ? { entity: l } : l));
     const sensors = [['temp', rc.temperature, 'Temperatuur'], ['hum', rc.humidity, 'Vocht']].filter((x) => x[1]);
-    const empty = !sensors.length && !L.length && !rc.climate && !this.players.length;
+    const empty = !rc.door && !sensors.length && !L.length && !rc.climate && !this.players.length;
     this.el.innerHTML = `
       <div class="sih"><b>${esc(what.media ? 'Muziek en tv' : rc.name || what.room)}</b><button class="six" aria-label="Sluiten">×</button></div>
       <div class="sib">
         ${sensors.map(([k, id, n]) => `<button class="sis" data-k="${k}" data-e="${esc(id)}"><span class="sin">${n}<small>24 uur</small></span><span class="siv">—</span><svg viewBox="0 0 240 44" preserveAspectRatio="none"><path class="sia"/><path class="sil"/></svg><span class="sir"></span></button>`).join('')}
+        ${rc.door ? `<button class="sit sdr" data-e="${esc(rc.door)}"><span>Deur</span><b></b></button>` : ''}
         ${rc.climate ? `<div class="sic"><div class="sit"><span>Verwarming</span><span class="sact"></span><button class="thpw" aria-label="Verwarming aan of uit">${si('power')}</button></div>
           <div class="sid"><button data-d="-1" aria-label="Lager">${si('minus')}</button><b>—</b><button data-d="1" aria-label="Hoger">${si('plus')}</button></div><div class="thp"></div></div>` : ''}
         ${L.length ? `<div class="sit"><span>Lampen</span></div><div class="lgrid">${L.map((e) => `<button class="lt" data-e="${esc(e.entity)}"><span class="lf"></span><span class="lti">${ico(/^switch\./.test(e.entity) ? 'string' : 'bulb')}</span><span class="ltt"><b>${esc(e.name || this.card._st(e.entity)?.attributes.friendly_name || e.entity)}</b><small></small></span></button>`).join('')}</div>` : ''}
@@ -72,6 +73,7 @@ export class SidePanel {
     this.el.querySelector('.six').addEventListener('click', () => this.close());
     this.el.querySelectorAll('.sis').forEach((b) => { b.addEventListener('click', () => this.card._moreInfo(b.dataset.e)); this.load(b.dataset.e); });
     this.tiles = L.length ? new Tiles(this.card, {}, this.el) : null; this.tiles?.render();
+    this.el.querySelector('.sdr')?.addEventListener('click', () => this.card._moreInfo(rc.door));
     this.bindClimate(); this.bindMedia(); this.update();
     this.card._panelChanged?.();
   }
@@ -170,6 +172,7 @@ export class SidePanel {
       b.style.setProperty('--sc', heatColor(b.dataset.k, v) || '#9aa4b5');
       const h = this.hist[b.dataset.e]; if (h && Date.now() - h.ts > 5 * 60e3 && !h.busy) { h.busy = true; this.load(b.dataset.e); }
     });
+    { const b = this.el.querySelector('.sdr'); if (b) { const s = this.card._st(this.rc.door)?.state; b.classList.toggle('open', s === 'on'); b.querySelector('b').textContent = s === 'on' ? 'Open' : s === 'off' ? 'Dicht' : 'Onbekend'; } }
     this.tiles?.update(); this.updClimate(); this.updMedia();
   }
 }
@@ -182,6 +185,7 @@ export const PANEL_STYLE = `
 .sih { display:flex; align-items:center; justify-content:space-between; padding-bottom:10px; } .sih b { font-size:16px; font-weight:600; }
 .six { all:unset; cursor:pointer; width:36px; height:36px; margin:-6px -6px -6px 0; border-radius:10px; display:grid; place-items:center; font-size:20px; background: rgba(255,255,255,.07); }
 .sib { overflow-y:auto; display:flex; flex-direction:column; gap:12px; scrollbar-width:none; } .sib::-webkit-scrollbar { display:none; } .sib > * { flex:none; }
+.sdr { all:unset; cursor:pointer; display:flex; align-items:center; justify-content:space-between; font-size:13px; } .sdr b { font-weight:600; } .sdr.open b { color:#ffc857; }
 .sis { all:unset; cursor:pointer; display:grid; grid-template-columns:1fr auto; gap:4px 8px; align-items:baseline; --sc:#9aa4b5; }
 .sin { font-size:12.5px; opacity:.8; } .sin small { margin-left:6px; opacity:.6; } .siv { font-size:19px; font-weight:600; color:var(--sc); font-variant-numeric:tabular-nums; }
 .sis svg { grid-column:1/-1; width:100%; height:44px; } .sil { fill:none; stroke:var(--sc); stroke-width:1.8; vector-effect:non-scaling-stroke; } .sia { fill:var(--sc); opacity:.13; }
