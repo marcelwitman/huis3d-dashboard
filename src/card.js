@@ -12,7 +12,7 @@ import { kpForecast, kpNow, solarWind, auroraAt, moonIllum, cloudAt } from './sp
 import { SidePanel, PANEL_STYLE, heatColor, heatLegend, mediaActive, mediaTitle } from './roompanel.js';
 import { makePage, PAGE_STYLE, ico, wx, windInfo, WX_NL as WXN, BFT, dirName, sunTimes } from './pages.js';
 
-const VERSION = '4.9.0';
+const VERSION = '4.9.1';
 
 // Eenvoudige lijn-iconen (fallback als ha-icon niet beschikbaar is of geen mdi: is opgegeven)
 const ICONS = {
@@ -657,16 +657,23 @@ class Huis3dCard extends HTMLElement {
       arr.sort((a, b) => a.y - b.y);
       let last = -1e9;
       for (const p of arr) {
-        const el = this._labels[p.id], lw = el.offsetWidth || 120, lh = el.offsetHeight || 36;
+        const el = this._labels[p.id], [lw, lh] = this._lblSize(p.id, el);
         let y = Math.max(p.y - lh / 2 - 26, last + 8, 70); last = y + lh;
         let x = k === 'l' ? Math.max(8, p.x - off - lw) : Math.max(8, Math.min(W - (this._panelW || 0) - lw - 8, p.x + off));
-        el.style.transform = `translate(${x | 0}px, ${y | 0}px)`; el.style.opacity = 1; el.style.visibility = 'visible';
+        const tr = `translate(${x | 0}px, ${y | 0}px)`; if (el._tr !== tr) { el._tr = tr; el.style.transform = tr; }
+        if (el._vis !== true) { el._vis = true; el.style.opacity = 1; el.style.visibility = 'visible'; }
         const ex = k === 'l' ? x + lw : x, ey = y + lh / 2;
         svgs += `<line x1="${p.x | 0}" y1="${p.y | 0}" x2="${ex | 0}" y2="${ey | 0}"/><circle cx="${p.x | 0}" cy="${p.y | 0}" r="3"/>`;
       }
     }
-    for (const id of Object.keys(this._labels)) if (!pts.find((p) => p.id === id)) { this._labels[id].style.opacity = 0; this._labels[id].style.visibility = 'hidden'; }
-    const svg = root.querySelector('.labels svg'); svg.setAttribute('viewBox', `0 0 ${W} ${Hh}`); svg.innerHTML = svgs;
+    for (const id of Object.keys(this._labels)) if (this._labels[id]._vis !== false && !pts.find((p) => p.id === id)) { this._labels[id]._vis = false; this._labels[id].style.opacity = 0; this._labels[id].style.visibility = 'hidden'; }
+    const svg = root.querySelector('.labels svg'); const key = W + 'x' + Hh + svgs; if (svg._key === key) return; // niets verschoven: niets hertekenen
+    svg._key = key; svg.setAttribute('viewBox', `0 0 ${W} ${Hh}`); svg.innerHTML = svgs;
+  }
+  // maat van een label onthouden: elk beeld opnieuw meten kost veel tijd
+  _lblSize(id, el) {
+    const k = el.textContent + window.innerWidth; if (el._sz?.k !== k && el.offsetWidth) el._sz = { k, v: [el.offsetWidth, el.offsetHeight] };
+    return el._sz?.v || [120, 36];
   }
 
   _viewOf(i) { return this._config.slides[i]?.view || (i === 0 ? 'house' : 'solar'); }
@@ -1456,6 +1463,9 @@ nav.fl button { padding:7px 14px; font-size:13px; white-space:nowrap; }
 .labels line { stroke: rgba(255,255,255,.7); stroke-width:1; }
 .labels circle { fill:#fff; }
 .rl { all:unset; box-sizing:border-box; position:absolute; left:0; top:0; pointer-events:auto; cursor:pointer; padding:6px 11px 7px; border-radius:11px; color:#fff; background: rgba(16,18,22,.78); border:1px solid rgba(255,255,255,.14); box-shadow: inset 3px 0 0 var(--hc, transparent), 0 4px 14px rgba(0,0,0,.25); transition: opacity .3s, background .2s, border-color .2s; white-space:nowrap; }
+/* binnen geen waas achter knoppen en panelen: dat moet anders elk 3D-beeld opnieuw berekend worden (zwaar op een tablet) */
+.root.inside .glass, .root.inside nav, .root.inside .chip, .root.inside .rotb, .root.inside .sunb { -webkit-backdrop-filter:none; backdrop-filter:none; background-color: rgba(22,24,28,.88); }
+.root.inside .side { background-color: rgba(20,22,26,.97); }
 .rl:hover { background: rgba(36,39,45,.9); } .rl.sel { border-color:#ffc857; }
 .rn { font-size:13px; font-weight:600; letter-spacing:.12em; text-transform:uppercase; }
 .rv { font-size:12.5px; opacity:.8; font-variant-numeric: tabular-nums; }

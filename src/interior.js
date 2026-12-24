@@ -164,23 +164,23 @@ function clothGeo(w, d, drop, amp, seed, sides = [1, 1, 1, 1]) {
 }
 
 // Alle losse meshes per materiaal samenvoegen: veel minder tekenopdrachten (belangrijk op tablet / wandscherm).
-function bake(IN) {
+export function bake(IN) {
   IN.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(IN.matrixWorld).invert(), buckets = new Map(), done = [];
   IN.traverse((o) => {
-    if (!o.isMesh || o.userData.keep) return;
+    if (!o.isMesh || o.isInstancedMesh || o.userData.keep || Array.isArray(o.material)) return;
     let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
     if (!g.attributes.uv || !g.attributes.normal) return;
     for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
     g.clearGroups(); g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
-    const key = o.material.uuid + (o.castShadow ? '|s' : '');
-    if (!buckets.has(key)) buckets.set(key, { m: o.material, cast: o.castShadow, geos: [] });
+    const key = o.material.uuid + (o.castShadow ? '|s' : '') + (o.receiveShadow ? '|r' : '');
+    if (!buckets.has(key)) buckets.set(key, { m: o.material, cast: o.castShadow, recv: o.receiveShadow, geos: [] });
     buckets.get(key).geos.push(g); done.push(o);
   });
   for (const o of done) { o.parent.remove(o); o.geometry.dispose(); }
   for (const b of buckets.values()) {
     const merged = b.geos.length > 1 ? mergeGeometries(b.geos) : b.geos[0];
-    for (const g of merged ? [merged] : b.geos) { const mesh = new THREE.Mesh(g, b.m); mesh.castShadow = b.cast; mesh.receiveShadow = true; IN.add(mesh); }
+    for (const g of merged ? [merged] : b.geos) { const mesh = new THREE.Mesh(g, b.m); mesh.castShadow = b.cast; mesh.receiveShadow = b.recv; IN.add(mesh); }
   }
   // lege groepen opruimen
   for (const o of [...IN.children]) if (o.isGroup && !o.children.length) IN.remove(o);

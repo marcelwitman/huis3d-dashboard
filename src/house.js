@@ -2,7 +2,7 @@
 // schuurtje, tuin op het zuiden en het gespiegelde buurhuis ertegenaan.
 // Maten en vorm overgenomen uit het eigen huismodel (plattegronden + verkoopfoto). Eenheid: meter.
 import * as THREE from 'three';
-import { buildInterior } from './interior.js';
+import { buildInterior, bake } from './interior.js';
 import { pavedArea, gardenWall, plankGate, wildStrip } from './garden.js';
 import { buildWindsock } from './windsock.js';
 
@@ -464,6 +464,11 @@ export function buildHouse() {
   WG.children.forEach((o) => { const p = o.position; if (p.z > D - 0.3 || (p.z > 0 && p.x > 3.4 && p.x < 3.7) || (p.x < 0.4 && p.y > 3)) hide.push(o); });
   const low = [[wBack, 1.0], [tuinmuur, 0.6]]; // achtermuur van de badkamer blijft heel: anders steekt het groen van de duin erachter erboven uit
   low.forEach(([o]) => { o.userData.h0 = o.scale.y; o.userData.y0 = o.position.y; });
+  // tuin en straat: stilstaande onderdelen per materiaal samenvoegen; wat beweegt, wisselt of doorzichtig is blijft los
+  for (const o of [tuinmuur, tuinmuur.userData.cap, ...out.trees.flatMap((t) => [t.crown, t.trunk]), ...out.sway.map((w) => w.obj)]) o?.traverse((c) => { c.userData.keep = true; });
+  S.updateMatrixWorld(true); const flip = S.matrixWorld.determinant() < 0;
+  S.traverse((o) => { if (o.isMesh && (!o.visible || o.renderOrder || o.material.transparent || o.material.vertexColors || (o.matrixWorld.determinant() < 0) !== flip)) o.userData.keep = true; });
+  bake(S);
   out.interior = inter;
   out.cutaway = [...hide, wBack]; // bij 'alleen verdieping' blijven deze dicht tot de verdiepingsvloer (de scène snijdt ze af)
   // floor 'upper': begane grond blijft dicht zoals buiten, alleen de verdieping is opengewerkt

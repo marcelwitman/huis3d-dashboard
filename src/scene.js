@@ -345,6 +345,8 @@ export class HouseScene {
       if (f === 'all') return;
       this._initClip();
     }
+    // zonder doorsnede geen snijvlakken: dat tekent sneller
+    for (const [m, planes] of this._clipMats) m.clippingPlanes = f === 'all' ? null : planes;
     // ground: het hele huis (gevels, dak, ramen, interieur) wordt op FLOOR_CUT afgesneden; tuin, straat en buurhuis niet.
     // upper: de opengewerkte delen komen terug, maar alleen tot de verdiepingsvloer (de uitbouw blijft heel).
     const [pG, pY, pZ] = this._clip, c = h.H.localToWorld(new THREE.Vector3(0, FLOOR_CUT, 4.45));
@@ -364,20 +366,57 @@ export class HouseScene {
     // pG: huis boven de verdiepingsvloer weg (alleen begane grond).
     // pY + pZ: voor de opengewerkte delen; die worden alleen afgesneden waar beide gelden: boven de vloer én in het hoofdhuis (niet de uitbouw).
     const pG = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e6), pY = pG.clone(), pZ = new THREE.Plane(new THREE.Vector3(0, 0, 1), -1e6);
-    this._clip = [pG, pY, pZ];
+    this._clip = [pG, pY, pZ]; this._clipMats = new Map();
     // materiaal dat ook elders gebruikt wordt krijgt een eigen kopie, zodat bomen, tuin en de rest van het huis heel blijven
     const copies = new Map(), copy = (m, k) => { const key = m.uuid + k; if (!copies.has(key)) copies.set(key, m.clone()); return copies.get(key); };
     const fix = (m) => {
       if (used.has(m)) m = copy(m, 's');
-      m.clippingPlanes = [pG]; m.clipShadows = true; return m;
+      this._clipMats.set(m, [pG]); m.clipShadows = true; return m;
     };
     const fixCut = (m) => {
       if (used.has(m) || usedShell.has(m)) m = copy(m, 'c');
-      m.clippingPlanes = [pY, pZ]; m.clipIntersection = true; m.clipShadows = true; return m;
+      this._clipMats.set(m, [pY, pZ]); m.clipIntersection = true; m.clipShadows = true; return m;
     };
     for (const o of shell) { const f = cut.has(o) ? fixCut : fix; o.material = Array.isArray(o.material) ? o.material.map(f) : f(o.material); }
     this._clipCopies = copies.size;
     this.renderer.localClippingEnabled = true;
+  }
+
+  // ---------- shaders vooraf klaarzetten ----------
+  // De grafische kaart bouwt een shader pas als iets voor het eerst in beeld komt. Daardoor haperde het openen van Binnen,
+  // Begane grond en Boven. Dit doet dat werk vooraf, in kleine stapjes, terwijl er niets beweegt.
+  _warmup() {
+    if (this._warm || this._dead) return;
+    const states = [[false, 'all'], [true, 'all'], [true, 'ground'], [true, 'upper']], todo = [];
+    if (!this._clip) this._initClip();
+    const mats = new Set(); this.house.H.traverse((o) => { if (o.isMesh && !Array.isArray(o.material) && !mats.has(o.material)) { mats.add(o.material); todo.push(o); } });
+    this._warm = { n: 0 };
+    let si = 0, i = 0;
+    const later = (f, ms) => { this._warmT = setTimeout(f, ms); };
+    const step = () => {
+      if (this._dead) return;
+      const now = performance.now();
+      if (this._anim || document.hidden || (this._userTs && now - this._userTs < 1500)) return later(step, 400);
+      const keep = [!!this.interior, this.floor], r = this.renderer, cam = this._warmCam = this._warmCam || new THREE.PerspectiveCamera(), auto = r.shadowMap.autoUpdate;
+      cam.copy(this.camera); cam.layers.set(1);
+      this.scene.traverse((o) => { if (o.isLight) o.layers.enable(1); });
+      this.interior = states[si][0]; this.floor = states[si][1]; this._applyFloor();
+      r.shadowMap.autoUpdate = false;
+      const before = r.info.programs.length;
+      while (i < todo.length && r.info.programs.length - before < 2 && performance.now() - now < 12) {
+        const o = todo[i++]; let vis = true; for (let p = o; p; p = p.parent) if (!p.visible) { vis = false; break; }
+        if (!vis) continue;
+        const fc = o.frustumCulled; o.frustumCulled = false; o.layers.enable(1);
+        r.render(this.scene, cam);
+        o.layers.disable(1); o.frustumCulled = fc; this._warm.n++;
+      }
+      r.shadowMap.autoUpdate = auto;
+      this.interior = keep[0]; this.floor = keep[1]; this._applyFloor();
+      this.renderOnce();
+      if (i >= todo.length) { i = 0; si++; }
+      if (si < states.length) later(step, 60); else this._warm.done = true;
+    };
+    later(step, 1500);
   }
 
   // ---------- warmtekaart en aantikken: per kamer een vlak op de vloer (schuurtje: op het dak) ----------
@@ -497,10 +536,15 @@ export class HouseScene {
   }
 
   // huis opzij schuiven (px) zodat het naast een open zijpaneel past
-  setShift(px) { if ((this._shift || 0) === px) return; this._shift = px; this.resize(); }
+  setShift(px) {
+    if ((this._shift || 0) === px) return; this._shift = px;
+    const w = this.container.clientWidth, h = this.container.clientHeight; if (!w || !h) return;
+    if (px) this.camera.setViewOffset(w, h, px, 0, w, h); else this.camera.clearViewOffset(); // alleen de camera: het canvas zelf blijft staan
+    this.renderOnce();
+  }
 
   // start/stop = of de kaart de animatie wil; hold = tijdelijk stil (niemand kijkt of ander venster)
-  start() { this._want = true; this._sync(); }
+  start() { this._want = true; this._sync(); this._warmup(); }
   stop() { this._want = false; this._sync(); }
   hold(on) { if (!!on === !!this._held) return; this._held = !!on; this._sync(); if (on) this.renderOnce(); }
   get held() { return !!this._held; }
@@ -513,9 +557,9 @@ export class HouseScene {
     const loop = (t) => {
       if (!this._running) return; this._raf = requestAnimationFrame(loop);
       // beeldsnelheid begrenzen: 60 bij slepen/draaien met de hand, 30 bij beweging, 12 als alles rustig is
-      const user = this._userTs && t - this._userTs < 1500, busy = this._anim || this.controls.autoRotate || this.fx?.rain?.visible || this.fire;
+      const user = this._userTs && t - this._userTs < 1500, busy = this.controls.autoRotate || this.fx?.rain?.visible || this.fire;
       const calm = !this._glintOn && (this.fx?.cur.kmh || 0) < 5; // wind (bomen, windzak) en glinsterende panelen: vloeiend genoeg op 20
-      const fps = user ? 60 : busy ? 30 : calm ? 12 : 20;
+      const fps = user || this._anim ? 60 : busy ? 30 : calm ? 12 : 20;
       if (this._lf && t - this._lf < 1000 / fps - 2) return;
       this._lf = t; this._tick(t);
     };
@@ -543,6 +587,9 @@ export class HouseScene {
     if (Math.abs(bt - bk) > 0.001 || this._blindK == null) { this._blindK = this._blindK == null ? bt : bk + Math.sign(bt - bk) * Math.min(Math.abs(bt - bk), dt * 0.25); this.house.setBlinds?.(this._blindK); }
     this.controls.update();
     this._fadeTrees();
+    // binnen hoeft de zonschaduw niet elk beeld opnieuw: twee keer per seconde is genoeg
+    const sm = this.renderer.shadowMap; sm.autoUpdate = !this.interior;
+    if (this.interior && t - (this._shT || 0) > 500) { this._shT = t; sm.needsUpdate = true; }
     this.renderer.render(this.scene, this.camera);
     this.onFrame?.();
     this.onFlows?.();
@@ -571,10 +618,10 @@ export class HouseScene {
       sp.material.opacity = k;
     }
   }
-  renderOnce() { this.controls.update(); this._fadeTrees(); this.renderer.render(this.scene, this.camera); }
+  renderOnce() { this.controls.update(); this._fadeTrees(); this.renderer.shadowMap.needsUpdate = true; this.renderer.render(this.scene, this.camera); }
 
   dispose() {
-    this.stop(); this._ro.disconnect(); this.controls.dispose();
+    this._dead = true; clearTimeout(this._warmT); this.stop(); this._ro.disconnect(); this.controls.dispose();
     this.scene.traverse((o) => { o.geometry?.dispose?.(); });
     this.renderer.dispose(); this.renderer.domElement.remove();
   }
