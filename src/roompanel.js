@@ -55,10 +55,12 @@ export class SidePanel {
     const L = [].concat(rc.lights || []).map((l) => (typeof l === 'string' ? { entity: l } : l));
     const sensors = [['temp', rc.temperature, 'Temperatuur'], ['hum', rc.humidity, 'Vocht']].filter((x) => x[1]);
     const empty = !rc.door && !sensors.length && !L.length && !rc.climate && !this.players.length;
+    this.el.classList.remove('full'); this.el.style.height = '';
     this.el.innerHTML = `
+      <button class="sig" aria-label="Paneel groter of kleiner"></button>
       <div class="sih"><b>${esc(what.media ? 'Muziek en tv' : rc.name || what.room)}</b><button class="six" aria-label="Sluiten">×</button></div>
       <div class="sib">
-        ${sensors.map(([k, id, n]) => `<button class="sis" data-k="${k}" data-e="${esc(id)}"><span class="sin">${n}<small>24 uur</small></span><span class="siv">—</span><svg viewBox="0 0 240 44" preserveAspectRatio="none"><path class="sia"/><path class="sil"/></svg><span class="sir"></span></button>`).join('')}
+        ${sensors.map(([k, id, n]) => `<button class="sis${sensors.length === 1 ? ' solo' : ''}" data-k="${k}" data-e="${esc(id)}"><span class="sin">${n}<small>24 uur</small></span><span class="siv">—</span><svg viewBox="0 0 240 44" preserveAspectRatio="none"><path class="sia"/><path class="sil"/></svg><span class="sir"></span></button>`).join('')}
         ${rc.door ? `<button class="sit sdr" data-e="${esc(rc.door)}"><span>Deur</span><b></b></button>` : ''}
         ${rc.climate ? `<div class="sic"><div class="sit"><span>Verwarming</span><span class="sact"></span><button class="thpw" aria-label="Verwarming aan of uit">${si('power')}</button></div>
           <div class="sid"><button data-d="-1" aria-label="Lager">${si('minus')}</button><b>—</b><button data-d="1" aria-label="Hoger">${si('plus')}</button></div><div class="thp"></div></div>` : ''}
@@ -69,7 +71,7 @@ export class SidePanel {
           <label class="smv"><span>Volume</span><input type="range" min="0" max="100" step="1" aria-label="Volume ${esc(m.name || '')}"><span class="smp"></span></label></div>`).join('')}
         ${empty ? '<div class="empty">Nog geen sensor, lamp of verwarming in deze kamer.</div>' : ''}
       </div>`;
-    this.el.hidden = false;
+    this.el.hidden = false; this.bindSheet();
     this.el.querySelector('.six').addEventListener('click', () => this.close());
     this.el.querySelectorAll('.sis').forEach((b) => { b.addEventListener('click', () => this.card._moreInfo(b.dataset.e)); this.load(b.dataset.e); });
     this.tiles = L.length ? new Tiles(this.card, {}, this.el) : null; this.tiles?.render();
@@ -80,6 +82,25 @@ export class SidePanel {
   close() {
     if (!this.what) return;
     clearTimeout(this.deb); this.what = null; this.tiles = null; this.el.hidden = true; this.el.innerHTML = ''; this.card._panelChanged?.();
+  }
+  // telefoon: aan de bovenrand omhoog vegen = groter, omlaag = kleiner en daarna dicht
+  bindSheet() {
+    const el = this.el, grip = el.querySelector('.sig'), head = el.querySelector('.sih'); let d = null, moved = false;
+    const size = (full) => { el.style.height = ''; el.classList.toggle('full', full); this.card._panelChanged?.(); };
+    const mobile = () => window.matchMedia('(max-width: 900px)').matches;
+    for (const h of [grip, head]) {
+      h.addEventListener('pointerdown', (e) => { moved = false; if (!mobile() || e.target.closest('.six')) return; d = { y: e.clientY, h: el.offsetHeight }; h.setPointerCapture(e.pointerId); });
+      h.addEventListener('pointermove', (e) => { if (!d) return; const dy = d.y - e.clientY; if (Math.abs(dy) > 6) moved = true; if (moved) { el.classList.add('drag'); el.style.height = `${Math.max(60, Math.min(window.innerHeight * 0.85, d.h + dy))}px`; } });
+      const end = (e) => {
+        if (!d) return; const dy = d.y - e.clientY, full = el.classList.contains('full'); d = null; el.classList.remove('drag');
+        if (!moved) return;
+        if (e.type === 'pointercancel') return size(full);
+        if (dy < -50 && !full) return this.close();
+        size(dy > 40 ? true : dy < -50 ? false : full);
+      };
+      h.addEventListener('pointerup', end); h.addEventListener('pointercancel', end);
+    }
+    grip.addEventListener('click', () => { if (!moved) size(!el.classList.contains('full')); });
   }
   call(dom, srv, data) { this.card._hass?.callService(dom, srv, data); }
 
@@ -179,7 +200,7 @@ export class SidePanel {
 
 export const PANEL_STYLE = `
 .side { position:absolute; z-index:4; right:18px; top:92px; bottom:84px; width:292px; height:fit-content; max-height:calc(100% - 176px); display:flex; flex-direction:column; box-sizing:border-box; padding:14px; background: rgba(20,22,26,.86); color:#e6ebf3; }
-.side[hidden] { display:none; }
+.side[hidden] { display:none; } .sig { display:none; }
 .panel-open .col.right { visibility:hidden; }
 @media (min-width: 901px) { .panel-open nav.fl, .panel-open .heatleg { left:calc(50% - 155px); } }
 .sih { display:flex; align-items:center; justify-content:space-between; padding-bottom:10px; } .sih b { font-size:16px; font-weight:600; }
@@ -205,7 +226,12 @@ export const PANEL_STYLE = `
 .inside .heatleg.on { display:flex; } .heatleg i { width:130px; height:6px; border-radius:3px; }
 nav.fl .fsep { width:1px; margin:6px 2px; background: rgba(255,255,255,.16); }
 @media (max-width: 900px) {
-  .side { position:fixed; left:10px; right:10px; bottom:10px; top:auto; width:auto; max-height:62vh; z-index:20; background: rgba(20,22,26,.96); }
+  .side { position:fixed; left:10px; right:10px; bottom:calc(10px + env(safe-area-inset-bottom, 0px)); top:auto; width:auto; max-height:40vh; z-index:20; padding-top:0; background: rgba(20,22,26,.96); }
+  .side.full { max-height:82vh; } .side.drag { max-height:none; }
+  .sig { all:unset; display:block; flex:none; height:24px; cursor:grab; touch-action:none; position:relative; } .sig::before { content:''; position:absolute; left:50%; top:9px; width:40px; height:4px; margin-left:-20px; border-radius:2px; background: rgba(255,255,255,.28); }
+  .sih { flex:none; touch-action:none; } .six { width:44px; height:44px; margin:-10px -6px -8px 0; }
+  .sib { display:grid; grid-template-columns:1fr 1fr; gap:12px 16px; min-height:0; overscroll-behavior:contain; } .sib > * { grid-column:1/-1; min-width:0; } .sib > .sis:not(.solo) { grid-column:auto; }
+  .sis svg { height:32px; } .sin small { display:none; } .sid button, .smb button { width:44px; height:44px; }
   .heatleg { top:122px; } .panel-open .col.right { visibility:visible; }
 }
 `;

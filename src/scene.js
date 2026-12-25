@@ -50,6 +50,8 @@ export class HouseScene {
     r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05;
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
     container.appendChild(r.domElement); r.domElement.style.display = 'block';
+    // twee vingers = zoomen: de browser mag dat gebaar niet als scrollen of paginazoom oppakken
+    for (const t of ['touchstart', 'touchmove']) r.domElement.addEventListener(t, (e) => { if (e.touches.length > 1 && e.cancelable) e.preventDefault(); }, { passive: false });
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(32, 1, 2, 400);
@@ -523,8 +525,60 @@ export class HouseScene {
     this.view = view;
     const v = VIEWS[view] || VIEWS.house;
     const to = { pos: new THREE.Vector3(...v.pos), target: new THREE.Vector3(...v.target) };
+    this._fitView(view, to);
     if (instant) { this.camera.position.copy(to.pos); this.controls.target.copy(to.target); this._anim = null; return; }
     this._anim = { t0: performance.now(), dur: 1400, from: { pos: this.camera.position.clone(), target: this.controls.target.clone() }, to };
+  }
+
+  // Smal scherm (telefoon staand): afstand en richtpunt zo kiezen dat het huis het vrije deel van het beeld vult.
+  // De kijkrichting blijft die uit VIEWS.
+  _narrow() { const w = this.container.clientWidth, h = this.container.clientHeight; return !!w && !!h && w < 600 && w / h < 1.3; }
+  _fitView(view, to) {
+    if (view === 'sun' || !this._narrow()) return;
+    const w = this.container.clientWidth, h = this.container.clientHeight, H = this.house.H, core = [], plot = [];
+    this.world.updateMatrixWorld(true);
+    const only = view === 'interior_ground' ? 0 : view === 'interior_upper' ? 1 : null;
+    for (const r of Object.values(ROOMS)) {
+      if (only != null && r.f !== only) continue;
+      for (const x of [r.x, r.x + r.w]) for (const z of [r.z, r.z + r.d]) for (const y of r.f ? [2.75, 6.2] : [0, 2.6]) core.push(H.localToWorld(new THREE.Vector3(x, y, z)));
+    }
+    if (view === 'house' || view === 'garden' || view === 'street') { const b = BOUNDS; for (const x of [b.x0 - 0.9, b.x1 + 0.9]) for (const z of [b.z0 - 0.9, b.z1 + 0.9]) for (const y of [-1.4, 0]) plot.push(this.world.localToWorld(new THREE.Vector3(x, y, z))); }
+    const all = [...core, ...plot], dir = to.pos.clone().sub(to.target).normalize();
+    const cam = new THREE.PerspectiveCamera(this.camera.fov, w / h, 1, 500), v = new THREE.Vector3();
+    const top = this._freeTop || 0, free = Math.max(0.3, (h - top) / h);
+    const box = (pts, d) => {
+      cam.position.copy(to.target).addScaledVector(d.dir, d.len); cam.lookAt(to.target); cam.updateMatrixWorld(true);
+      const b = { x0: 9, x1: -9, y0: 9, y1: -9 };
+      for (const p of pts) { v.copy(p).project(cam); b.x0 = Math.min(b.x0, v.x); b.x1 = Math.max(b.x1, v.x); b.y0 = Math.min(b.y0, v.y); b.y1 = Math.max(b.y1, v.y); }
+      return b;
+    };
+    to.target.copy(new THREE.Box3().setFromPoints(all).getCenter(v));
+    // het huis zelf moet ook in beeld blijven terwijl het ronddraait
+    const Y = new THREE.Vector3(0, 1, 0), turns = [...Array(12)].map((_, i) => dir.clone().applyAxisAngle(Y, (i * Math.PI) / 6));
+    const ok = (len) => {
+      const a = box(all, { dir, len }); if (a.x1 - a.x0 > 1.9 || a.y1 - a.y0 > 1.9 * free) return false;
+      return turns.every((t) => { const c = box(core, { dir: t, len }); return Math.max(-c.x0, c.x1) <= 1.0; });
+    };
+    let len = 60;
+    for (let n = 0; n < 3; n++) {
+      let lo = this.controls.minDistance, hi = this.controls.maxDistance;
+      for (let i = 0; i < 14; i++) { const m = (lo + hi) / 2; if (ok(m)) hi = m; else lo = m; }
+      len = hi;
+      // hoogte bijstellen tot het geheel midden in beeld staat (richtpunt blijft op de draaias)
+      const b = box(all, { dir, len }); to.target.y += ((b.y0 + b.y1) / 2) * Math.tan((cam.fov * Math.PI) / 360) * len / Math.max(0.3, Math.hypot(dir.x, dir.z));
+    }
+    to.pos.copy(to.target).addScaledVector(dir, len);
+  }
+  // Vrij deel van het beeld (px vanaf boven): knoppen erboven, kamerpaneel eronder. Het huis schuift naar het midden daarvan.
+  setFree(top, bottom) {
+    const h = this.container.clientHeight, b = bottom ?? h, sy = this._narrow() ? Math.round(h / 2 - (top + b) / 2) : 0;
+    this._freeTop = top;
+    if (sy === (this._shiftY || 0)) return;
+    this._shiftY = sy; this._offset(); this.renderOnce();
+  }
+  _offset() {
+    const w = this.container.clientWidth, h = this.container.clientHeight, x = this._shift || 0, y = this._shiftY || 0;
+    if (x || y) this.camera.setViewOffset(w, h, x, y, w, h); else this.camera.clearViewOffset();
   }
 
   setAutoRotate(on) { this._autoRotate = on; this.controls.autoRotate = on; }
@@ -536,8 +590,12 @@ export class HouseScene {
     this.renderer.domElement.style.width = w + 'px'; this.renderer.domElement.style.height = h + 'px';
     this.camera.aspect = w / h;
     this.camera.fov = w / h < 1 ? 30 / Math.max(0.55, w / h) : 32;
-    const sh = this._shift || 0; if (sh) this.camera.setViewOffset(w, h, sh, 0, w, h); else this.camera.clearViewOffset();
+    this._offset();
     this.camera.updateProjectionMatrix();
+    // gestapelde indeling (telefoon, tablet staand): omhoog en omlaag vegen scrolt de pagina, opzij vegen draait het huis
+    this.renderer.domElement.style.touchAction = matchMedia('(max-width: 900px)').matches ? 'pan-y' : 'none';
+    const nw = this._narrow(), key = nw ? w : 0;
+    if (key !== (this._fitW || 0)) { this._fitW = key; this.setView(this.view, true); }
     this.renderOnce();
   }
 
@@ -545,7 +603,7 @@ export class HouseScene {
   setShift(px) {
     if ((this._shift || 0) === px) return; this._shift = px;
     const w = this.container.clientWidth, h = this.container.clientHeight; if (!w || !h) return;
-    if (px) this.camera.setViewOffset(w, h, px, 0, w, h); else this.camera.clearViewOffset(); // alleen de camera: het canvas zelf blijft staan
+    this._offset(); // alleen de camera: het canvas zelf blijft staan
     this.renderOnce();
   }
 

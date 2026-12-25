@@ -46,3 +46,9 @@ page_overrides:
 - Knoppen Warmte en Vocht kleuren de vloeren. Kleurschalen staan in `src/roompanel.js`.
 - `media` (bovenin de config): `{ entity, name, room }` per speler; de chip `source: media` opent alle spelers.
 - De stekker `keuken_wasmachine` meet de hele stekkerdoos in de keuken en niet de wasmachine; daarom is er geen melding dat de was draait of klaar is.
+
+## Telefoon
+- Vegen over het 3D-huis: omhoog/omlaag scrolt de pagina, opzij draait het huis, twee vingers zoomt (alle schermen tot 900 px breed). Naast de ring van de thermostaat scrolt de pagina ook.
+- Onder 600 px breed: compacte kamerlabels (naam en temperatuur, bij Vocht de luchtvochtigheid), tekst op Buiten/Binnen en grotere knoppen.
+- Staand beeld: `_fitView` in `src/scene.js` kiest de camera-afstand zo dat het huis past, ook tijdens het draaien; `setFree` schuift het huis naar het vrije deel tussen de knoppen en het kamerpaneel.
+- Kamerpaneel: aan de bovenrand omhoog vegen maakt het groter, omlaag kleiner en daarna dicht.

@@ -12,7 +12,7 @@ import { kpForecast, kpNow, solarWind, auroraAt, moonIllum, cloudAt } from './sp
 import { SidePanel, PANEL_STYLE, heatColor, heatLegend, mediaActive, mediaTitle } from './roompanel.js';
 import { makePage, PAGE_STYLE, ico, wx, windInfo, WX_NL as WXN, BFT, dirName, sunTimes } from './pages.js';
 
-const VERSION = '4.10.0';
+const VERSION = '4.11.0';
 
 // Eenvoudige lijn-iconen (fallback als ha-icon niet beschikbaar is of geen mdi: is opgegeven)
 const ICONS = {
@@ -283,6 +283,7 @@ class Huis3dCard extends HTMLElement {
       const top = Math.max(0, root.getBoundingClientRect().top + (window.scrollY || 0));
       const vh = window.innerHeight || document.documentElement.clientHeight;
       if (vh > 0) root.style.setProperty('--h', Math.round(vh - top) + 'px');
+      this._syncFree();
     });
   }
 
@@ -360,6 +361,7 @@ class Huis3dCard extends HTMLElement {
       if (this.isConnected) this._scene.start();
       this._buildFlowLabels(root.querySelector('.stage'));
       this._bindPick(this._scene.renderer.domElement);
+      this._syncFree();
     } catch (err) {
       root.querySelector('.stage').innerHTML = `<div class="err">3D kon niet starten: ${esc(err.message)}</div>`;
     }
@@ -568,7 +570,7 @@ class Huis3dCard extends HTMLElement {
     const root = this.shadowRoot;
     root.querySelectorAll('nav.io button').forEach((b) => b.classList.toggle('active', (b.dataset.io === '1') === this._inside));
     root.querySelector('.root').classList.toggle('inside', this._inside);
-    this._scene?.setInterior(this._inside);
+    this._scene?.setInterior(this._inside); this._syncFree();
     if (!keepView) this._scene?.setView(this._inside ? this._inView() : this._viewOf(this._slide));
     if (this._scene) this._scene.onFrame = this._inside ? () => this._placeLabels() : null;
     this._updateLabels();
@@ -587,7 +589,7 @@ class Huis3dCard extends HTMLElement {
   _setHeat(kind) {
     this._heat = kind;
     this.shadowRoot.querySelectorAll('nav.fl button[data-hm]').forEach((b) => { const on = b.dataset.hm === kind; b.classList.toggle('active', on); b.setAttribute('aria-pressed', on); });
-    const lg = this.shadowRoot.querySelector('.heatleg'); lg.classList.toggle('on', !!kind); lg.innerHTML = heatLegend(kind);
+    const lg = this.shadowRoot.querySelector('.heatleg'); lg.classList.toggle('on', !!kind); lg.innerHTML = heatLegend(kind); this._syncFree();
     this._updateLabels(); this._scene?.renderOnce();
   }
   _roomHeat(rc) { return this._heat ? heatColor(this._heat, parseFloat(this._st(this._heat === 'temp' ? rc.temperature : rc.humidity)?.state)) : null; }
@@ -595,10 +597,24 @@ class Huis3dCard extends HTMLElement {
   _panelChanged() {
     this.shadowRoot.querySelector('.root').classList.toggle('panel-open', !!this._panel?.isOpen);
     const open = this._panel?.isOpen && !window.matchMedia('(max-width: 900px)').matches;
-    this._panelW = open ? 310 : 0; this._scene?.setShift(this._panelW / 2);
+    this._panelW = open ? 310 : 0; this._scene?.setShift(this._panelW / 2); this._syncFree();
     if (this._inside && this._scene) this._placeLabels();
     const r = this._panel?.what?.room;
     for (const [id, el] of Object.entries(this._labels || {})) el.classList.toggle('sel', id === r);
+  }
+  // telefoon: welk deel van het 3D-beeld vrij is tussen de knoppen en het kamerpaneel
+  _syncFree() {
+    const sc = this._scene; if (!sc) return;
+    const root = this.shadowRoot, st = sc.container.getBoundingClientRect(); if (!st.height) return;
+    const below = (q) => { const r = root.querySelector(q)?.getBoundingClientRect(); return r?.height ? r.bottom - st.top + 6 : 0; };
+    const top = this._inside ? Math.max(0, below('nav.fl'), below('.heatleg')) : 0;
+    let bot = st.height;
+    if (this._panel?.isOpen && window.matchMedia('(max-width: 900px)').matches) {
+      const side = root.querySelector('.side');
+      if (side.classList.contains('full')) bot = this._freeBot ?? bot; // omhoog geveegd: het huis blijft staan
+      else bot = Math.min(bot, Math.max(top + 90, side.getBoundingClientRect().top - st.top - 8));
+    }
+    this._freeTop = top; this._freeBot = bot; sc.setFree(top, bot);
   }
   // tik op een kamer in het 3D-huis (slepen = draaien)
   _bindPick(cv) {
@@ -630,13 +646,14 @@ class Huis3dCard extends HTMLElement {
     const heat = {};
     for (const [id, rc] of Object.entries(this._roomCfg())) {
       const el = this._labels[id]; if (!el) continue;
-      const parts = [];
+      const parts = [], extra = []; // extra = op een telefoon verborgen (staat in het kamerpaneel)
       if (rc.temperature) { const f = this._fmt({ entity: rc.temperature, decimals: 1 }); if (f.raw != null) parts.push(`${f.v}°`); }
-      if (rc.humidity) { const f = this._fmt({ entity: rc.humidity, decimals: 0 }); if (f.raw != null) parts.push(`${f.v}% vocht`); }
+      if (rc.humidity) { const f = this._fmt({ entity: rc.humidity, decimals: 0 }); if (f.raw != null) (this._heat === 'hum' ? parts : extra).push(`${f.v}% vocht`); }
       const on = [].concat(this._config.lights?.[id] || []).some((e) => this._st(e)?.state === 'on');
-      if (on) parts.push('licht aan');
+      if (on) extra.push('licht aan');
       if (rc.door && this._st(rc.door)?.state === 'on') parts.push('deur open');
-      el.querySelector('.rv').textContent = parts.join(' · ');
+      const main = parts.join(' · '), more = extra.join(' · '), html = `${this._heat === 'hum' && parts.length > 1 ? `<span class="rx">${parts[0]} · </span>${parts.slice(1).join(' · ')}` : main}${more ? `<span class="rx">${main ? ' · ' : ''}${more}</span>` : ''}`;
+      const rv = el.querySelector('.rv'); if (rv._h !== html) { rv._h = html; rv.innerHTML = html; el._sz = null; }
       el.classList.toggle('lit', on);
       const hc = this._roomHeat(rc); if (hc) heat[id] = hc;
       el.style.setProperty('--hc', hc || 'transparent');
@@ -653,14 +670,17 @@ class Huis3dCard extends HTMLElement {
     const sides = { l: [], r: [] };
     pts.forEach((p) => sides[p.x < cx ? 'l' : 'r'].push(p));
     let svgs = '';
-    const narrow = W < 700, off = narrow ? 70 : 150;
+    const narrow = W < 700, off = narrow ? 70 : 150, phone = W < 600;
+    const top = phone ? (this._freeTop || 0) + 4 : 70, bot = phone ? (this._freeBot || Hh) - 4 : Infinity;
     for (const [k, arr] of Object.entries(sides)) {
       arr.sort((a, b) => a.y - b.y);
       let last = -1e9;
-      for (const p of arr) {
-        const el = this._labels[p.id], [lw, lh] = this._lblSize(p.id, el);
-        let y = Math.max(p.y - lh / 2 - 26, last + 8, 70); last = y + lh;
-        let x = k === 'l' ? Math.max(8, p.x - off - lw) : Math.max(8, Math.min(W - (this._panelW || 0) - lw - 8, p.x + off));
+      const ys = arr.map((p) => { const lh = this._lblSize(p.id, this._labels[p.id])[1], y = Math.max(p.y - lh / 2 - 26, last + 8, top); last = y + lh; return y; });
+      if (phone) for (let i = arr.length - 1, lim = bot; i >= 0; i--) { const lh = this._lblSize(arr[i].id, this._labels[arr[i].id])[1]; ys[i] = Math.max(top, Math.min(ys[i], lim - lh)); lim = ys[i] - 5; }
+      for (const [i, p] of arr.entries()) {
+        const el = this._labels[p.id], [lw, lh] = this._lblSize(p.id, el), y = ys[i];
+        // telefoon: labels tegen de rand, zodat het huis in het midden vrij blijft
+        let x = phone ? (k === 'l' ? 8 : W - lw - 8) : k === 'l' ? Math.max(8, p.x - off - lw) : Math.max(8, Math.min(W - (this._panelW || 0) - lw - 8, p.x + off));
         const tr = `translate(${x | 0}px, ${y | 0}px)`; if (el._tr !== tr) { el._tr = tr; el.style.transform = tr; }
         if (el._vis !== true) { el._vis = true; el.style.opacity = 1; el.style.visibility = 'visible'; }
         const ex = k === 'l' ? x + lw : x, ey = y + lh / 2;
@@ -688,7 +708,7 @@ class Huis3dCard extends HTMLElement {
     this._scene?.setView(this._inside ? this._inView() : this._viewOf(i));
     const ui = this.shadowRoot.querySelector('.ui');
     ui.classList.add('switching');
-    setTimeout(() => { this._renderSlide(); this._update(); ui.classList.remove('switching'); }, 220);
+    setTimeout(() => { this._renderSlide(); this._update(); this._syncFree(); ui.classList.remove('switching'); }, 220);
   }
 
   _renderSlide() {
@@ -1565,7 +1585,22 @@ nav.fl button { padding:7px 14px; font-size:13px; white-space:nowrap; }
   .ui { grid-template-columns:1fr 1fr; grid-template-rows: 48px calc(52vh - 4px) auto auto auto auto; grid-template-areas: "head head" "gap gap" "left left" "right right" "mid mid" "bottom bottom"; }
   .labels { height:52vh; top:68px; inset:68px 0 auto 0; }
   .inside .col.left, .inside .col.right { visibility:visible; }
+  .dial { touch-action:pan-y; }
 }
+/* telefoon: grotere tikvlakken, tekst op Buiten/Binnen, compacte kamerlabels */
+@media (max-width: 599px) {
+  .rail { justify-content:space-between; gap:2px; } .rb { min-width:0; flex:0 1 auto; }
+  .navs nav { padding:3px; } .navs nav button { box-sizing:border-box; min-width:44px; height:42px; padding:0 11px; justify-content:center; }
+  .navs nav.io button svg { display:none; } .navs nav.io button > span { display:inline; }
+  nav.fl { left:12px; right:12px; transform:none; top:78px; padding:3px; justify-content:space-between; gap:2px; }
+  nav.fl button { box-sizing:border-box; height:42px; min-width:42px; padding:0 9px; justify-content:center; font-size:13px; }
+  .ui .heatleg { top:136px; }
+  .rl { display:flex; align-items:baseline; gap:6px; padding:6px 9px; border-radius:10px; }
+  .rl::before { content:''; position:absolute; inset:-5px; }
+  .rn { font-size:12px; letter-spacing:.02em; text-transform:none; } .rv { font-size:12px; } .rx { display:none; }
+  .rl.lit .rn::after { width:6px; height:6px; margin-left:5px; }
+}
+@media (max-width: 379px) { .rail .rb { font-size:10px; } .rail .rlogo { width:36px; height:36px; } .navs nav button { padding:0 8px; min-width:40px; } nav.fl button { padding:0 6px; min-width:38px; } }
 ` + PAGE_STYLE + SPACE_STYLE + IDLE_STYLE + PANEL_STYLE;
 
 if (!customElements.get('huis3d-card')) {

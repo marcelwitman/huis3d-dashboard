@@ -102,6 +102,8 @@ export function bindThermo(card, el, cd) {
     return Math.round(v / step) * step;
   };
   let drag = false;
+  // op de ring draai je de temperatuur, ernaast mag de pagina scrollen
+  svgEl.addEventListener('touchstart', (e) => { if (e.target.closest('.hit, .knob, .val, .trk') && e.cancelable) e.preventDefault(); }, { passive: false });
   svgEl.addEventListener('pointerdown', (e) => {
     if (!e.target.closest('.hit, .knob, .val, .trk')) return;
     drag = true; svgEl.setPointerCapture(e.pointerId); el.classList.add('drag'); setLocal(fromEvent(e)); e.preventDefault(); e.stopPropagation();
