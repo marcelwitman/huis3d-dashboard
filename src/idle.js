@@ -16,6 +16,7 @@
 //   "appliances": [{ "name": "Wasmachine", "entity": "binary_sensor.wasmachine_draait", "running": ["on"] }],
 //   "done_hours": 3,          // zo lang blijft "klaar" staan (of tot de machine weer start)
 //   "quotes": [["tekst", "wie"]], // eigen quotes erbij ("quotes_replace": true = alleen die)
+//   "quote_dates": { "2026-12-26": ["tekst", "wie"] }, // vaste quote op een bepaalde dag
 //   "night_entity": null,     // bv. input_boolean.slapen: 'on' = nacht, los van de tijden
 //   "home_after": 300         // seconden tot terug naar het Huis-tabblad (0 = uit)
 // }
@@ -181,7 +182,7 @@ export class IdleScreen {
     const html = items.map(({ a, t }) => { return `<div class="h3-dn"><span class="h3-dot"></span><span class="h3-ic">${si(a.icon || 'wash')}</span><span><b>${a.name || a.entity} is klaar</b><small>sinds ${p2(t.getHours())}:${p2(t.getMinutes())}</small></span></div>`; }).join('');
     if (q('.h3-done').dataset.h !== html) { q('.h3-done').dataset.h = html; q('.h3-done').innerHTML = html; }
     // quote van de dag
-    const ql = [...(this.cfg.quotes_replace ? [] : QUOTES), ...(this.cfg.quotes || [])], qd = quoteOfDay(ql, d), qk = qd ? qd.join('|') : '';
+    const ql = [...(this.cfg.quotes_replace ? [] : QUOTES), ...(this.cfg.quotes || [])], qd = this.cfg.quote_dates?.[`${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`] || quoteOfDay(ql, d), qk = qd ? qd.join('|') : '';
     if (q('.h3-sq').dataset.k !== qk) {
       q('.h3-sq').dataset.k = qk; q('.h3-sq').style.display = qd ? '' : 'none';
       if (qd) { q('.h3-sq blockquote').textContent = qd[0]; q('.h3-sq figcaption').textContent = qd[1] || ''; }

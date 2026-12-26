@@ -26,7 +26,13 @@
         "icon": "wash"
       }
     ],
-    "done_hours": 3
+    "done_hours": 3,
+    "quote_dates": {
+      "2026-12-26": [
+        "The mystery of life isn't a problem to solve, but a reality to experience.",
+        "Dune"
+      ]
+    }
   },
   "lights": {
     "woonkamer": [
